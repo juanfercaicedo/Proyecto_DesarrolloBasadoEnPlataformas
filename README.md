@@ -6,10 +6,8 @@ Sitio de Brasa Viva publicado en [GitHub Pages](https://juanfercaicedo.github.io
 
 El repositorio separa las aplicaciones por responsabilidad:
 
-- [`frontend/`](./frontend): sitio estático HTML, CSS y JavaScript; se publica en GitHub Pages.
+- [`frontend/ember/`](./frontend/ember): aplicación Ember para la tienda, cuentas de clientes y administración; se publica en GitHub Pages.
 - [`backend/`](./backend): API Node.js/Express y PostgreSQL/Prisma; se despliega como un servicio independiente en Render.
-- [`frontend/admin.html`](./frontend/admin.html): panel privado para administrar pedidos, catálogo, ingredientes, lotes, proveedores, solicitudes de compra, recetas, usuarios y reportes.
-- [`frontend/account.html`](./frontend/account.html): registro e inicio de sesión de clientes, direcciones frecuentes e historial de pedidos.
 
 La arquitectura es **cliente-servidor**: el navegador consume la API HTTPS. El backend se mantiene como un **monolito modular** (una sola aplicación desplegable) con capas:
 
@@ -28,7 +26,7 @@ El servidor verifica los productos y calcula los precios; guarda cada pedido y s
 
 El Blueprint configura `DATABASE_URL`, permite el origen del frontend actual y genera valores para `ADMIN_API_KEY`, `ADMIN_PASSWORD` y `CUSTOMER_SESSION_SECRET`. Si Render asigna una URL pública distinta, configura la variable de repositorio `BRASA_API_URL` en **GitHub → Settings → Secrets and variables → Actions → Variables** con la URL completa terminada en `/api`. Luego vuelve a ejecutar el workflow de Pages.
 
-Al publicar, abre `/admin.html` en el mismo sitio e inicia sesión con `ADMIN_EMAIL` y `ADMIN_PASSWORD` configurados en Render (por defecto, el correo es `admin@brasaviva.local`). El usuario debe tener el rol `Administrador`. El panel usa una sesión firmada y temporal; `ADMIN_API_KEY` permanece en el servidor y no debe copiarse al navegador. No compartas ni publiques la contraseña administrativa.
+Al publicar, abre el sitio Ember y selecciona **Administración** o visita `/#/admin`. Inicia sesión con `ADMIN_EMAIL` y `ADMIN_PASSWORD` configurados en Render (por defecto, el correo es `admin@brasaviva.local`). El usuario debe tener el rol `Administrador`. El panel usa una sesión firmada y temporal; `ADMIN_API_KEY` permanece en el servidor y no debe copiarse al navegador. No compartas ni publiques la contraseña administrativa.
 
 > La configuración usa planes gratuitos para facilitar el primer despliegue. Render puede limitar o expirar sus bases gratuitas; revisa las condiciones vigentes y usa un plan con persistencia adecuada antes de aceptar pedidos reales. La base creada por este Blueprint es nueva: los datos de una instalación MySQL anterior no se migran automáticamente.
 >
@@ -36,27 +34,20 @@ Al publicar, abre `/admin.html` en el mismo sitio e inicia sesión con `ADMIN_EM
 
 ## Publicar en GitHub Pages
 
-El workflow [`pages.yml`](./.github/workflows/pages.yml) publica solo `frontend/`. Se ejecuta al actualizar `main` o manualmente desde **GitHub → Actions → Publicar en GitHub Pages → Run workflow**. La URL predeterminada de la API es `https://brasa-viva-api.onrender.com/api`; `BRASA_API_URL` solo es necesaria si Render asigna otra URL.
+El workflow [`pages.yml`](./.github/workflows/pages.yml) compila y publica Ember desde `frontend/ember/`. Se ejecuta al actualizar `main` o manualmente desde **GitHub → Actions → Publicar en GitHub Pages → Run workflow**. La URL predeterminada de la API es `https://brasa-viva-api.onrender.com/api`; `BRASA_API_URL` solo es necesaria si Render asigna otra URL.
 
 Si utilizas un dominio personalizado para Pages, agrega su origen (protocolo y dominio, sin ruta) a `FRONTEND_ORIGINS` en la configuración del servicio Render.
 
 ## Desarrollo local
 
-Requiere Node.js 20 o posterior y una instancia PostgreSQL. Desde la raíz:
+Para trabajar con Ember, requiere Node.js 20 o posterior. Desde la raíz:
 
 ```powershell
 npm ci
-$env:DATABASE_URL = "postgresql://usuario:clave@localhost:5432/brasa_viva"
-$env:ADMIN_PASSWORD = "una-clave-local-segura-de-al-menos-12"
-$env:ADMIN_API_KEY = "una-clave-administrativa-local"
-$env:CUSTOMER_SESSION_SECRET = "un-secreto-local-seguro-para-sesiones-de-clientes"
-npm run db:generate
-npm run db:push
-npm run db:seed
-npm start
+npm run start --prefix frontend/ember
 ```
 
-Sirve [`frontend/`](./frontend) con una extensión como Live Server en `http://localhost:5500`. El backend acepta ese origen local. Para reiniciar automáticamente el backend, usa `npm run dev`; las pruebas automatizadas se ejecutan con `npm test`.
+Abre `http://localhost:4200`. En desarrollo, Vite envía `/api` a Render para que el navegador no choque con CORS. Para usar otro host público de API, define `VITE_BRASA_API_URL` en `frontend/ember/.env.local`; debe ser una URL pública terminada en `/api`, nunca `DATABASE_URL` ni una credencial. Si deseas ejecutar el backend local, configura sus variables de servidor y PostgreSQL por separado. Las pruebas automatizadas se ejecutan con `npm test`.
 
 ## API principal
 
@@ -66,7 +57,7 @@ Sirve [`frontend/`](./frontend) con una extensión como Live Server en `http://l
 
 El total se calcula en el servidor en centavos. Para llamadas administrativas directas a la API, configura y envía `x-admin-key`; el panel obtiene una sesión Bearer individual al iniciar sesión. Mantén `ADMIN_API_KEY` en el servidor y no la copies al frontend.
 
-`POST /api/admin/session` autentica cuentas con rol `Administrador` y devuelve una sesión Bearer firmada que vence en ocho horas; `/api/admin/session` permite comprobarla. El panel administrativo gestiona pedidos, productos, categorías, ingredientes, lotes con fechas de vencimiento, proveedores y solicitudes de compra, recetas, usuarios y reportes de ventas. Cuando un ingrediente llega al mínimo, el administrador puede registrar una solicitud pendiente al proveedor. El inventario solo aumenta al registrar su recepción, momento en que se crea un lote con fecha de vencimiento. Las listas CRUD administrativas, `/api/sales` y `/api/inventory/lots` aceptan `page` y `limit` (por defecto, página 1 con 50 registros; máximo 100) y responden con `pagination` junto con `data`. `/api/inventory/low-stock` devuelve el resumen completo por ingrediente. El cálculo de stock bajo excluye lotes vencidos.
+`POST /api/admin/session` autentica cuentas con rol `Administrador` y devuelve una sesión Bearer firmada que vence en ocho horas; `/api/admin/session` permite comprobarla. El panel Ember (`/#/admin`) gestiona pedidos, productos, categorías, ingredientes, lotes con fechas de vencimiento, proveedores y solicitudes de compra, recetas, usuarios y reportes de ventas. La cuenta de cliente Ember (`/#/account`) permite registro, inicio de sesión, direcciones frecuentes e historial. Cuando un ingrediente llega al mínimo, el administrador puede registrar una solicitud pendiente al proveedor. El inventario solo aumenta al registrar su recepción, momento en que se crea un lote con fecha de vencimiento. Las listas CRUD administrativas, `/api/sales` y `/api/inventory/lots` aceptan `page` y `limit` (por defecto, página 1 con 50 registros; máximo 100) y responden con `pagination` junto con `data`. `/api/inventory/low-stock` devuelve el resumen completo por ingrediente. El cálculo de stock bajo excluye lotes vencidos.
 
 Los clientes pueden comprar como invitados o crear una cuenta desde `/account.html`. `POST /api/customer/register` registra una cuenta, `POST /api/customer/session` inicia sesión y las rutas `/api/customer/addresses` y `/api/customer/orders` requieren su sesión Bearer. Las direcciones pueden agregarse, editarse y eliminarse. El historial muestra los 50 pedidos más recientes hechos con la cuenta; los pedidos de invitado no se asocian automáticamente para evitar exponerlos al registrar una cuenta con el mismo correo. Al pedir desde una sesión se pueden seleccionar direcciones guardadas o guardar una nueva para futuras compras.
 

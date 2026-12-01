@@ -5,7 +5,85 @@ import { tracked } from '@glimmer/tracking';
 import { pageTitle } from 'ember-page-title';
 import { on } from '@ember/modifier';
 import apiBaseUrl from '../utils/api-base-url';
+import ResourceEditor from './resource-editor';
 const sessionKey = 'brasa-viva-admin-session';
+
+const resourceConfigs = [
+  {
+    key: 'categories', title: 'Categorías', path: '/categories', idField: 'id_categoria',
+    fields: [{ key: 'nombre_categoria', label: 'Nombre', type: 'text' }],
+    columns: [{ key: 'id_categoria', label: 'ID' }, { key: 'nombre_categoria', label: 'Categoría' }],
+  },
+  {
+    key: 'ingredients', title: 'Ingredientes', path: '/ingredients', idField: 'id_ingrediente',
+    fields: [
+      { key: 'nombre', label: 'Nombre', type: 'text' },
+      { key: 'unidad_medida', label: 'Unidad de medida', type: 'text', placeholder: 'KG, g, unidad…' },
+      { key: 'stock_minimo', label: 'Stock mínimo', type: 'number', step: '0.001' },
+    ],
+    columns: [{ key: 'id_ingrediente', label: 'ID' }, { key: 'nombre', label: 'Ingrediente' }, { key: 'unidad_medida', label: 'Unidad' }, { key: 'stock_minimo', label: 'Mínimo' }],
+  },
+  {
+    key: 'lots', title: 'Lotes de inventario', path: '/ingredient-lots', idField: 'id_lote',
+    fields: [
+      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre' },
+      { key: 'codigo_lote', label: 'Código de lote', type: 'text' },
+      { key: 'fecha_ingreso', label: 'Fecha de ingreso', type: 'datetime-local' },
+      { key: 'fecha_vencimiento', label: 'Fecha de vencimiento', type: 'date' },
+      { key: 'cantidad_inicial', label: 'Cantidad recibida', type: 'number', step: '0.001' },
+      { key: 'cantidad_disponible', label: 'Cantidad disponible', type: 'number', step: '0.001' },
+    ],
+    columns: [
+      { key: 'id_lote', label: 'ID' },
+      { key: 'id_ingrediente', label: 'Ingrediente', lookupKey: 'ingredients', lookupValueKey: 'id_ingrediente', lookupLabelKey: 'nombre' },
+      { key: 'codigo_lote', label: 'Lote' }, { key: 'cantidad_disponible', label: 'Disponible' },
+      { key: 'fecha_vencimiento', label: 'Vence', format: 'date' },
+    ],
+  },
+  {
+    key: 'suppliers', title: 'Proveedores', path: '/suppliers', idField: 'id_proveedor',
+    fields: [
+      { key: 'nombre', label: 'Nombre del proveedor', type: 'text' },
+      { key: 'telefono', label: 'Teléfono', type: 'tel' },
+      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre' },
+      { key: 'cantidad_por_pedido', label: 'Cantidad habitual', type: 'number', step: '0.001' },
+    ],
+    columns: [
+      { key: 'id_proveedor', label: 'ID' }, { key: 'nombre', label: 'Proveedor' }, { key: 'telefono', label: 'Teléfono' },
+      { key: 'id_ingrediente', label: 'Ingrediente', lookupKey: 'ingredients', lookupValueKey: 'id_ingrediente', lookupLabelKey: 'nombre' },
+      { key: 'cantidad_por_pedido', label: 'Cantidad' },
+    ],
+  },
+  {
+    key: 'recipes', title: 'Ingredientes por receta', path: '/recipes', idField: 'id_receta',
+    fields: [
+      { key: 'id_producto', label: 'Producto', type: 'select', optionsKey: 'products', valueKey: 'id_producto', labelKey: 'nombre' },
+      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre' },
+      { key: 'cantidad_necesaria', label: 'Cantidad por unidad', type: 'number', step: '0.001' },
+    ],
+    columns: [
+      { key: 'id_receta', label: 'ID' },
+      { key: 'id_producto', label: 'Producto', lookupKey: 'products', lookupValueKey: 'id_producto', lookupLabelKey: 'nombre' },
+      { key: 'id_ingrediente', label: 'Ingrediente', lookupKey: 'ingredients', lookupValueKey: 'id_ingrediente', lookupLabelKey: 'nombre' },
+      { key: 'cantidad_necesaria', label: 'Cantidad' },
+    ],
+  },
+  {
+    key: 'users', title: 'Usuarios del equipo', path: '/users', idField: 'id_usuario',
+    fields: [
+      { key: 'id_rol', label: 'Rol', type: 'select', optionsKey: 'roles', valueKey: 'id_rol', labelKey: 'nombre_rol' },
+      { key: 'id_supervisor', label: 'ID supervisor (opcional)', type: 'number', optional: true },
+      { key: 'nombres', label: 'Nombres', type: 'text' }, { key: 'apellidos', label: 'Apellidos', type: 'text' },
+      { key: 'correo', label: 'Correo', type: 'email' }, { key: 'telefono', label: 'Teléfono', type: 'tel', optional: true },
+      { key: 'password', label: 'Contraseña', type: 'password', optionalOnEdit: true },
+    ],
+    columns: [
+      { key: 'id_usuario', label: 'ID' },
+      { key: 'nombres', label: 'Nombre' }, { key: 'correo', label: 'Correo' },
+      { key: 'id_rol', label: 'Rol', lookupKey: 'roles', lookupValueKey: 'id_rol', lookupLabelKey: 'nombre_rol' },
+    ],
+  },
+];
 
 async function parseResponse(response) {
   if (response.status === 204) return null;
@@ -43,6 +121,24 @@ export default class AdminPage extends Component {
   @tracked lots = [];
   @tracked ingredientFilter = '';
   @tracked productFilter = '';
+  @tracked resourceRows = {};
+  @tracked lookups = {};
+  @tracked orders = [];
+  @tracked statuses = [];
+  @tracked lowStock = [];
+  @tracked supplierOrders = [];
+  @tracked reportSince = '';
+  @tracked reportUntil = '';
+  @tracked reportSummary = null;
+  @tracked orderSuppliers = [];
+  @tracked selectedSupplierOrder = null;
+  @tracked supplierOrderId = '';
+  @tracked supplierOrderQuantity = '';
+  @tracked receivingSupplierOrder = false;
+  @tracked receivingLotCode = '';
+  @tracked receivingExpiration = '';
+  @tracked pendingOrder = null;
+  @tracked orderStatusDraft = {};
 
   constructor(owner, args) {
     super(owner, args);
@@ -59,6 +155,81 @@ export default class AdminPage extends Component {
 
   get isInventoryView() {
     return this.activeView === 'inventory';
+  }
+
+  get isOrdersView() {
+    return this.activeView === 'orders';
+  }
+
+  get isReportsView() {
+    return this.activeView === 'reports';
+  }
+
+  get isCategoriesView() {
+    return this.activeView === 'categories';
+  }
+
+  get isSuppliersView() {
+    return this.activeView === 'suppliers';
+  }
+
+  get isRecipesView() {
+    return this.activeView === 'recipes';
+  }
+
+  get isUsersView() {
+    return this.activeView === 'users';
+  }
+
+  get activeResourceConfig() {
+    return resourceConfigs.find((config) => config.key === this.activeView);
+  }
+
+  get activeResourceRows() {
+    return this.resourceRows[this.activeView] || [];
+  }
+
+  get ingredientResourceConfig() {
+    return resourceConfigs.find((config) => config.key === 'ingredients');
+  }
+
+  get lotResourceConfig() {
+    return resourceConfigs.find((config) => config.key === 'lots');
+  }
+
+  get ingredientResourceRows() {
+    return this.resourceRows.ingredients || [];
+  }
+
+  get lotResourceRows() {
+    return this.resourceRows.lots || [];
+  }
+
+  get orderRows() {
+    return this.orders.map((order) => ({
+      ...order,
+      productSummary: order.detalles.map((detail) => `${detail.cantidad} × ${detail.producto.nombre}`).join(', '),
+      statuses: this.statuses.map((status) => ({
+        ...status,
+        selected: String(status.id_estado_pedido) === String(
+          this.orderStatusDraft[order.id_pedido] ?? order.id_estado_pedido,
+        ),
+      })),
+    }));
+  }
+
+  get supplierOrderOptions() {
+    return this.orderSuppliers.map((supplier) => ({
+      ...supplier,
+      selected: String(supplier.id_proveedor) === this.supplierOrderId,
+    }));
+  }
+
+  get supplierOrderRows() {
+    return this.supplierOrders.map((order) => ({
+      ...order,
+      isPending: order.estado === 'Pendiente',
+    }));
   }
 
   get categoryOptions() {
@@ -172,6 +343,7 @@ export default class AdminPage extends Component {
       ]);
       this.categories = categoryResult.data;
       this.products = productResult.data;
+      this.lookups = { ...this.lookups, categories: this.categories, products: this.products };
       this.clearNotice();
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
@@ -189,7 +361,10 @@ export default class AdminPage extends Component {
       ]);
       this.ingredients = ingredientResult.data;
       this.products = productResult.data;
+      this.lookups = { ...this.lookups, ingredients: this.ingredients, products: this.products };
+      this.resourceRows = { ...this.resourceRows, ingredients: this.ingredients };
       await this.loadLots();
+      await Promise.all([this.loadLowStock(), this.loadSupplierOrders()]);
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
     } finally {
@@ -204,6 +379,7 @@ export default class AdminPage extends Component {
     try {
       const result = await this.request(`/ingredient-lots?${query}`);
       this.lots = result.data;
+      this.resourceRows = { ...this.resourceRows, lots: this.lots };
       this.clearNotice();
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
@@ -220,6 +396,236 @@ export default class AdminPage extends Component {
   async showInventory() {
     this.activeView = 'inventory';
     await this.loadInventory();
+  }
+
+  @action
+  async showOrders() {
+    this.activeView = 'orders';
+    await this.loadOrders();
+  }
+
+  @action
+  async showResource(key) {
+    this.activeView = key;
+    await this.loadResourceData(key);
+  }
+
+  @action
+  async showReports() {
+    this.activeView = 'reports';
+    await this.loadReport();
+  }
+
+  async loadResourceData(key) {
+    this.isLoading = true;
+    try {
+      const responses = await Promise.all([
+        this.request(`${resourceConfigs.find((item) => item.key === key).path}?limit=100`),
+        this.request('/categories?limit=100'),
+        this.request('/ingredients?limit=100'),
+        this.request('/products/manage?limit=100'),
+        this.request('/roles?limit=100'),
+      ]);
+      this.resourceRows = { ...this.resourceRows, [key]: responses[0].data };
+      this.lookups = {
+        ...this.lookups,
+        categories: responses[1].data,
+        ingredients: responses[2].data,
+        products: responses[3].data,
+        roles: responses[4].data,
+      };
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  @action
+  async saveResource(key, id, payload) {
+    const config = resourceConfigs.find((item) => item.key === key);
+    const data = { ...payload };
+    if (!id) {
+      if (key === 'lots') data.id_usuario_admin = Number(this.session.user.id_usuario ?? this.session.user.sub);
+      if (key === 'users' && !data.password) throw new Error('La contraseña es obligatoria para crear usuarios.');
+    }
+    const path = id ? `${config.path}/${id}` : config.path;
+    await this.request(path, { method: id ? 'PATCH' : 'POST', body: data });
+    await this.loadResourceData(key);
+    this.showNotice('Cambios guardados correctamente.');
+  }
+
+  @action
+  async deleteResource(key, id) {
+    const config = resourceConfigs.find((item) => item.key === key);
+    await this.request(`${config.path}/${id}`, { method: 'DELETE' });
+    await this.loadResourceData(key);
+    this.showNotice('Registro eliminado.');
+  }
+
+  async loadOrders() {
+    this.isLoading = true;
+    try {
+      const [orders, statusResult] = await Promise.all([
+        this.request('/sales?limit=100'),
+        this.request('/order-statuses?limit=100'),
+      ]);
+      this.orders = orders.data;
+      this.statuses = statusResult.data;
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  @action
+  updateOrderStatus(order, event) {
+    this.orderStatusDraft = { ...this.orderStatusDraft, [order.id_pedido]: Number(event.target.value) };
+  }
+
+  @action
+  async saveOrderStatus(order) {
+    const status = this.orderStatusDraft[order.id_pedido] ?? order.id_estado_pedido;
+    try {
+      await this.request(`/orders/manage/${order.id_pedido}`, {
+        method: 'PATCH',
+        body: { id_estado_pedido: status },
+      });
+      const remainingDrafts = { ...this.orderStatusDraft };
+      delete remainingDrafts[order.id_pedido];
+      this.orderStatusDraft = remainingDrafts;
+      await this.loadOrders();
+      this.showNotice(`Estado del pedido #${order.id_pedido} actualizado.`);
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  async loadLowStock() {
+    try {
+      this.lowStock = (await this.request('/inventory/low-stock')).data;
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  async loadSupplierOrders() {
+    try {
+      this.supplierOrders = (await this.request('/supplier-orders?limit=100')).data;
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  @action
+  async startSupplierOrder(ingredient) {
+    try {
+      const result = await this.request('/suppliers?limit=100');
+      this.orderSuppliers = result.data.filter((supplier) => supplier.id_ingrediente === ingredient.id_ingrediente);
+      if (!this.orderSuppliers.length) {
+        this.showNotice(`Registra primero un proveedor para ${ingredient.nombre}.`, true);
+        return;
+      }
+      const supplier = this.orderSuppliers[0];
+      this.supplierOrderId = String(supplier.id_proveedor);
+      this.supplierOrderQuantity = String(supplier.cantidad_por_pedido);
+      this.pendingOrder = { ingredientId: ingredient.id_ingrediente, ingredientName: ingredient.nombre };
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  @action
+  updateSupplierOrder(event) {
+    this.supplierOrderId = event.target.value;
+    const supplier = this.orderSuppliers.find((item) => item.id_proveedor === Number(this.supplierOrderId));
+    if (supplier) this.supplierOrderQuantity = String(supplier.cantidad_por_pedido);
+  }
+
+  @action
+  updateSupplierQuantity(event) {
+    this.supplierOrderQuantity = event.target.value;
+  }
+
+  @action
+  async saveSupplierOrder(event) {
+    event.preventDefault();
+    try {
+      await this.request('/supplier-orders', {
+        method: 'POST',
+        body: { id_proveedor: Number(this.supplierOrderId), cantidad: Number(this.supplierOrderQuantity) },
+      });
+      this.pendingOrder = null;
+      await this.loadSupplierOrders();
+      this.showNotice('Solicitud guardada. El inventario cambia al registrar la recepción.');
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  @action
+  cancelSupplierOrder() {
+    this.pendingOrder = null;
+    this.orderSuppliers = [];
+  }
+
+  @action
+  openReceiving(order) {
+    this.selectedSupplierOrder = order;
+    this.receivingExpiration = new Date().toISOString().slice(0, 10);
+    this.receivingLotCode = '';
+    this.receivingSupplierOrder = true;
+  }
+
+  @action
+  updateReceivedLotCode(event) {
+    this.receivingLotCode = event.target.value;
+  }
+
+  @action
+  updateReceivedExpiration(event) {
+    this.receivingExpiration = event.target.value;
+  }
+
+  @action
+  async receiveSupplierOrder(event) {
+    event.preventDefault();
+    try {
+      await this.request(`/supplier-orders/${this.selectedSupplierOrder.id_solicitud}/receive`, {
+        method: 'POST',
+        body: { codigo_lote: this.receivingLotCode, fecha_vencimiento: this.receivingExpiration },
+      });
+      this.receivingSupplierOrder = false;
+      await Promise.all([this.loadSupplierOrders(), this.loadLowStock(), this.loadLots()]);
+      this.showNotice('Recepción registrada y lote agregado al inventario.');
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  @action
+  cancelReceiving() {
+    this.receivingSupplierOrder = false;
+    this.selectedSupplierOrder = null;
+  }
+
+  @action
+  async loadReport(event) {
+    event?.preventDefault();
+    const query = new URLSearchParams();
+    if (this.reportSince) query.set('since', new Date(`${this.reportSince}T00:00:00.000Z`).toISOString());
+    if (this.reportUntil) query.set('until', new Date(`${this.reportUntil}T23:59:59.999Z`).toISOString());
+    try {
+      const suffix = query.toString();
+      this.reportSummary = (await this.request(`/sales/summary${suffix ? `?${suffix}` : ''}`)).data;
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  updateReportDate(field, event) {
+    this[field] = event.target.value;
   }
 
   @action
@@ -386,7 +792,7 @@ export default class AdminPage extends Component {
   <main class="ember-admin">
     {{#if this.isAuthenticated}}
       <header class="ember-admin-header">
-        <a class="ember-admin-brand" href="/">Brasa <strong>Viva</strong><span>Administración</span></a>
+        <LinkTo class="ember-admin-brand" @route="index">Brasa <strong>Viva</strong><span>Administración</span></LinkTo>
         <div class="ember-admin-user">
           <span>{{this.session.user.nombres}} {{this.session.user.apellidos}}</span>
           <button type="button" class="admin-quiet-button" {{on "click" this.logout}}>Cerrar sesión</button>
@@ -396,9 +802,15 @@ export default class AdminPage extends Component {
       <div class="ember-admin-layout">
         <aside class="ember-admin-sidebar" aria-label="Secciones administrativas">
           <p class="admin-kicker">Gestión</p>
+          <button type="button" class={{if this.isOrdersView "is-current"}} {{on "click" this.showOrders}}>Pedidos</button>
           <button type="button" class={{if this.isProductsView "is-current"}} {{on "click" this.showProducts}}>Productos</button>
+          <button type="button" class={{if this.isCategoriesView "is-current"}} {{on "click" (fn this.showResource "categories")}}>Categorías</button>
           <button type="button" class={{if this.isInventoryView "is-current"}} {{on "click" this.showInventory}}>Inventario</button>
-          <a href="/">Volver a la tienda</a>
+          <button type="button" class={{if this.isSuppliersView "is-current"}} {{on "click" (fn this.showResource "suppliers")}}>Proveedores</button>
+          <button type="button" class={{if this.isRecipesView "is-current"}} {{on "click" (fn this.showResource "recipes")}}>Recetas</button>
+          <button type="button" class={{if this.isUsersView "is-current"}} {{on "click" (fn this.showResource "users")}}>Usuarios</button>
+          <button type="button" class={{if this.isReportsView "is-current"}} {{on "click" this.showReports}}>Reportes</button>
+          <LinkTo @route="index">Volver a la tienda</LinkTo>
         </aside>
 
         <section class="ember-admin-content">
@@ -469,8 +881,12 @@ export default class AdminPage extends Component {
                 </table>
               </div>
             {{/if}}
-          {{else}}
+          {{else if this.isInventoryView}}
             <div class="ember-admin-heading"><div><p class="admin-kicker">Existencias y vencimientos</p><h1>Inventario</h1></div><button type="button" class="admin-quiet-button" {{on "click" this.loadInventory}}>Actualizar</button></div>
+            <section class="ember-admin-subsection"><h2>Ingredientes bajo mínimo</h2><div class="ember-admin-table-wrap"><table class="ember-admin-table"><thead><tr><th>Ingrediente</th><th>Stock actual</th><th>Mínimo</th><th>Unidad</th><th>Acción</th></tr></thead><tbody>{{#each this.lowStock as |item|}}<tr><td>{{item.nombre}}</td><td>{{item.stock_actual}}</td><td>{{item.stock_minimo}}</td><td>{{item.unidad_medida}}</td><td><button type="button" class="admin-row-actions" {{on "click" (fn this.startSupplierOrder item)}}>Solicitar compra</button></td></tr>{{else}}<tr><td colspan="5" class="admin-empty">No hay ingredientes por debajo del mínimo.</td></tr>{{/each}}</tbody></table></div></section>
+            {{#if this.pendingOrder.ingredientId}}<form class="ember-admin-form inline-order-form" {{on "submit" this.saveSupplierOrder}}><h2>Solicitar {{this.pendingOrder.ingredientName}}</h2><label class="admin-field">Proveedor<select required {{on "change" this.updateSupplierOrder}}>{{#each this.supplierOrderOptions as |supplier|}}<option value={{supplier.id_proveedor}} selected={{supplier.selected}}>{{supplier.nombre}} · {{supplier.telefono}}</option>{{/each}}</select></label><label class="admin-field">Cantidad solicitada<input type="number" min="0.001" step="0.001" value={{this.supplierOrderQuantity}} required {{on "input" this.updateSupplierQuantity}}></label><div class="admin-form-actions"><button class="admin-primary-button" type="submit">Registrar solicitud</button><button type="button" class="admin-quiet-button" {{on "click" this.cancelSupplierOrder}}>Cancelar</button></div></form>{{/if}}
+            <section class="ember-admin-subsection"><h2>Solicitudes a proveedores</h2><div class="ember-admin-table-wrap"><table class="ember-admin-table"><thead><tr><th>Fecha</th><th>Ingrediente</th><th>Proveedor</th><th>Cantidad</th><th>Estado</th><th>Acción</th></tr></thead><tbody>{{#each this.supplierOrderRows as |order|}}<tr><td>{{this.formatDate order.fecha_solicitud}}</td><td>{{order.ingrediente.nombre}}</td><td>{{order.proveedor.nombre}}</td><td>{{order.cantidad}} {{order.ingrediente.unidad_medida}}</td><td>{{order.estado}}</td><td>{{#if order.isPending}}<button type="button" class="admin-row-actions" {{on "click" (fn this.openReceiving order)}}>Registrar recepción</button>{{else}}—{{/if}}</td></tr>{{else}}<tr><td colspan="6" class="admin-empty">No hay solicitudes.</td></tr>{{/each}}</tbody></table></div></section>
+            {{#if this.receivingSupplierOrder}}<form class="ember-admin-form inline-order-form" {{on "submit" this.receiveSupplierOrder}}><h2>Registrar recepción</h2><p>{{this.selectedSupplierOrder.cantidad}} {{this.selectedSupplierOrder.ingrediente.unidad_medida}} de {{this.selectedSupplierOrder.ingrediente.nombre}}</p><label class="admin-field">Código del lote<input type="text" maxlength="80" value={{this.receivingLotCode}} required {{on "input" this.updateReceivedLotCode}}></label><label class="admin-field">Fecha de vencimiento<input type="date" min={{this.receivingExpiration}} value={{this.receivingExpiration}} required {{on "change" this.updateReceivedExpiration}}></label><div class="admin-form-actions"><button class="admin-primary-button" type="submit">Confirmar recepción</button><button type="button" class="admin-quiet-button" {{on "click" this.cancelReceiving}}>Cancelar</button></div></form>{{/if}}
             <div class="ember-admin-filters">
               <label class="admin-field">Filtrar por ingrediente
                 <select {{on "change" this.filterIngredient}}><option value="">Todos los ingredientes</option>{{#each this.ingredientFilterOptions as |ingredient|}}<option value={{ingredient.id_ingrediente}} selected={{ingredient.selected}}>{{ingredient.nombre}}</option>{{/each}}</select>
@@ -495,12 +911,27 @@ export default class AdminPage extends Component {
                 </table>
               </div>
             {{/if}}
+            <section class="ember-admin-subsection"><ResourceEditor @config={{this.ingredientResourceConfig}} @rows={{this.ingredientResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData "ingredients"}} /></section>
+            <section class="ember-admin-subsection"><ResourceEditor @config={{this.lotResourceConfig}} @rows={{this.lotResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData "lots"}} /></section>
+          {{else if this.isOrdersView}}
+            <div class="ember-admin-heading"><div><p class="admin-kicker">Seguimiento</p><h1>Pedidos</h1></div><button type="button" class="admin-quiet-button" {{on "click" this.loadOrders}}>Actualizar</button></div>
+            {{#if this.isLoading}}<p class="admin-empty">Cargando pedidos…</p>{{else}}
+              <div class="ember-admin-table-wrap"><table class="ember-admin-table"><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente ID</th><th>Productos</th><th>Total</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+                {{#each this.orderRows as |order|}}<tr><td>{{order.id_pedido}}</td><td>{{this.formatDate order.fecha_hora}}</td><td>{{order.id_usuario}}</td><td>{{order.productSummary}}</td><td>{{this.formatCurrency order.total}}</td><td><select aria-label="Estado del pedido {{order.id_pedido}}" {{on "change" (fn this.updateOrderStatus order)}}>{{#each order.statuses as |status|}}<option value={{status.id_estado_pedido}} selected={{status.selected}}>{{status.descripcion}}</option>{{/each}}</select></td><td><button type="button" class="admin-row-actions" {{on "click" (fn this.saveOrderStatus order)}}>Guardar</button></td></tr>{{else}}<tr><td colspan="7" class="admin-empty">No hay pedidos.</td></tr>{{/each}}
+              </tbody></table></div>
+            {{/if}}
+          {{else if this.isReportsView}}
+            <div class="ember-admin-heading"><div><p class="admin-kicker">Rendimiento</p><h1>Reportes</h1></div></div>
+            <form class="ember-admin-filters" {{on "submit" this.loadReport}}><label class="admin-field">Desde<input type="date" value={{this.reportSince}} {{on "change" (fn this.updateReportDate "reportSince")}}></label><label class="admin-field">Hasta<input type="date" value={{this.reportUntil}} {{on "change" (fn this.updateReportDate "reportUntil")}}></label><button type="submit" class="admin-primary-button">Consultar</button></form>
+            {{#if this.reportSummary}}<div class="ember-report-summary"><article><span>Ventas del período</span><strong>{{this.formatCurrency this.reportSummary.total_ventas}}</strong></article><article><span>Pedidos del período</span><strong>{{this.reportSummary.cantidad_pedidos}}</strong></article></div>{{/if}}
+          {{else}}
+            <ResourceEditor @config={{this.activeResourceConfig}} @rows={{this.activeResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData this.activeView}} />
           {{/if}}
         </section>
       </div>
     {{else}}
       <section class="ember-admin-login">
-        <a class="ember-admin-brand" href="/">Brasa <strong>Viva</strong><span>Administración</span></a>
+        <LinkTo class="ember-admin-brand" @route="index">Brasa <strong>Viva</strong><span>Administración</span></LinkTo>
         <p class="admin-kicker">Acceso seguro</p>
         <h1>Panel de administración</h1>
         <p class="admin-login-copy">Ingresa con la cuenta de administrador de Brasa Viva.</p>

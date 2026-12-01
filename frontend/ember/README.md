@@ -1,7 +1,6 @@
-# brasa-viva-ember
+# Brasa Viva Ember
 
-This README outlines the details of collaborating on this Ember application.
-A short introduction of this app could easily go here.
+La tienda, las cuentas de clientes y el panel administrativo se sirven desde esta aplicación Ember.
 
 ## Prerequisites
 
@@ -13,23 +12,19 @@ You will need the following things properly installed on your computer.
 
 ## Installation
 
-- `git clone <repository-url>` this repository
-- `cd brasa-viva-ember`
-- `npm install`
+Instala las dependencias desde la raíz con `npm ci`; para cambiar a esta carpeta y usar `npm install`, el lockfile local también está disponible.
 
 ## Running / Development
 
 - `npm run start`
-- Visit your app at [http://localhost:4200](http://localhost:4200).
-- Visit your tests at [http://localhost:4200/tests](http://localhost:4200/tests).
-
-### Code Generators
-
-Make use of the many generators for code, try `npm exec ember help generate` for more details
+- Abre [http://localhost:4200](http://localhost:4200).
+- La tienda, el panel y la cuenta están en `/#/`, `/#/admin` y `/#/account`.
+- En desarrollo, Vite proxya `/api` a Render y evita CORS. Para otro host, crea `.env.local` con `VITE_BRASA_API_URL=https://tu-api.example/api`.
+- `VITE_BRASA_API_URL` es una URL pública. No pongas `DATABASE_URL`, contraseñas ni claves administrativas en variables `VITE_*`.
 
 ### Running Tests
 
-- `npm run test`
+- Desde la raíz: `npm test`.
 
 ### Linting
 
@@ -43,7 +38,7 @@ Make use of the many generators for code, try `npm exec ember help generate` for
 
 ### Deploying
 
-Specify what it takes to deploy your app.
+GitHub Actions ejecuta `npm run build --prefix frontend/ember` y publica `dist/` en GitHub Pages.
 
 ## Further Reading / Useful Links
 
