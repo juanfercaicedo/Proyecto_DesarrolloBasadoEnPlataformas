@@ -41,6 +41,41 @@ export function parsePagination(query = {}) {
 }
 
 function validateValue(modelName, field, value) {
+  if (modelName === "Producto" && value !== null) {
+    const textLimits = {
+      nombre: 120,
+      descripcion: 255,
+      imagen_url: 500,
+      imagen_alt: 180,
+      etiqueta: 40,
+    };
+    if (Object.hasOwn(textLimits, field)) {
+      if (typeof value !== "string" || value.length > textLimits[field]) {
+        throw new AppError(400, `${field} debe ser texto de hasta ${textLimits[field]} caracteres.`);
+      }
+      if (field === "nombre" && value.trim().length === 0) {
+        throw new AppError(400, "El nombre del producto es obligatorio.");
+      }
+      if (field === "imagen_url" && value !== "") {
+        let url;
+        try {
+          url = new URL(value);
+        } catch {
+          throw new AppError(400, "La URL de imagen no es válida.");
+        }
+        if (!new Set(["http:", "https:"]).has(url.protocol)) {
+          throw new AppError(400, "La URL de imagen debe usar HTTP o HTTPS.");
+        }
+      }
+    }
+    if (field === "clase_etiqueta" && !["", "spicy", "veggie"].includes(value)) {
+      throw new AppError(400, "La clase de etiqueta no es válida.");
+    }
+    if (field === "duracion_etiqueta_dias" && value !== null &&
+      (!Number.isSafeInteger(value) || value < 1 || value > 365)) {
+      throw new AppError(400, "La duración de la etiqueta debe estar entre 1 y 365 días.");
+    }
+  }
   if (modelName === "Proveedor" && field === "telefono") {
     const digits = typeof value === "string" ? value.replace(/\D/g, "").length : 0;
     if (digits < 7 || digits > 15 || value.length > 20) {
@@ -88,6 +123,12 @@ export function createResourceService({ delegate, idField, fields, name }) {
         validateValue(name, field, payload[field]);
         return [field, payload[field]];
       }));
+    if (name === "Producto" && Object.hasOwn(values, "duracion_etiqueta_dias")) {
+      const duration = values.duracion_etiqueta_dias;
+      values.fecha_etiqueta_fin = duration === null
+        ? null
+        : new Date(Date.now() + duration * 86_400_000);
+    }
     if (name === "Usuario") {
       if (typeof payload.password === "string" && payload.password.length >= 10) {
         values.contrasena_hash = await bcrypt.hash(payload.password, 12);
@@ -124,6 +165,9 @@ export function createResourceService({ delegate, idField, fields, name }) {
         await repository.remove(id);
       } catch (error) {
         if (error.code === "P2025") throw new AppError(404, "No se encontró el registro.");
+        if (error.code === "P2003") {
+          throw new AppError(409, "No se puede eliminar este registro porque otros datos dependen de él.");
+        }
         throw error;
       }
     },

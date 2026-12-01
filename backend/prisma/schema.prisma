@@ -81,6 +81,13 @@ model Producto {
   nombre              String            @unique @db.VarChar(120)
   precio_venta_actual Decimal           @db.Decimal(10, 2)
   disponible          Boolean           @default(true)
+  descripcion         String?           @db.VarChar(255)
+  imagen_url          String?           @db.VarChar(500)
+  imagen_alt          String?           @db.VarChar(180)
+  etiqueta            String?           @db.VarChar(40)
+  clase_etiqueta      String?           @db.VarChar(20)
+  duracion_etiqueta_dias Int?
+  fecha_etiqueta_fin  DateTime?         @db.Timestamp(0)
   categoria           CategoriaProducto @relation(fields: [id_categoria], references: [id_categoria])
   administrador       Usuario           @relation("AdministraProducto", fields: [id_usuario_admin], references: [id_usuario])
   recetas             Receta[]

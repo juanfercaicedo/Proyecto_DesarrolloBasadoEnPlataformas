@@ -9,7 +9,7 @@
     "db:generate": "prisma generate --schema backend/prisma/schema.prisma",
     "db:push": "prisma db push --schema backend/prisma/schema.prisma",
     "db:seed": "node backend/src/database/seed.js",
-    "test": "node --test"
+    "test": "node --test backend/src/tests"
   },
   "engines": {
     "node": ">=20"

@@ -9,16 +9,20 @@ const [{ createApp }, { models, prisma, Prisma }] = await Promise.all([
 ]);
 const [
   { createResourceService },
+  { parseIngredientFilter, parseLotFilters },
   { calculateCurrentStock },
   { consumeIngredientStock, createOrder },
+  { toPublicProduct },
   { AppError },
   { errorHandler },
   { createAdminSession, verifyAdminSession },
   { createCustomerSession, verifyCustomerSession },
 ] = await Promise.all([
   import("../services/resourceService.js"),
+  import("../controllers/ingredientLotsController.js"),
   import("../controllers/inventoryController.js"),
   import("../services/orderService.js"),
+  import("../services/productService.js"),
   import("../errors/AppError.js"),
   import("../middlewares/errorHandler.js"),
   import("../services/adminSessionService.js"),
@@ -443,4 +447,114 @@ test("rechaza el pedido si no hay suficiente inventario", async () => {
     ]),
     { statusCode: 409, message: "Inventario insuficiente para Carne." },
   );
+});
+
+test("permite crear productos con contenido para el catálogo público", async () => {
+  const productService = createResourceService({
+    delegate: { create: async ({ data }) => data },
+    idField: "id_producto",
+    fields: [
+      "id_categoria",
+      "id_usuario_admin",
+      "nombre",
+      "precio_venta_actual",
+      "disponible",
+      "descripcion",
+      "imagen_url",
+      "imagen_alt",
+      "etiqueta",
+      "clase_etiqueta",
+      "duracion_etiqueta_dias",
+      "fecha_etiqueta_fin",
+    ],
+    name: "Producto",
+  });
+  const payload = {
+    id_categoria: 1,
+    id_usuario_admin: 4,
+    nombre: "La Nueva",
+    precio_venta_actual: "14.50",
+    disponible: true,
+    descripcion: "Carne a la parrilla y salsa de la casa.",
+    imagen_url: "https://example.com/la-nueva.jpg",
+    imagen_alt: "Hamburguesa La Nueva",
+    etiqueta: "Nuevo",
+    clase_etiqueta: "",
+    duracion_etiqueta_dias: 7,
+  };
+
+  const createdProduct = await productService.create(payload);
+  assert.equal(createdProduct.duracion_etiqueta_dias, payload.duracion_etiqueta_dias);
+  assert.ok(createdProduct.fecha_etiqueta_fin instanceof Date);
+  await assert.rejects(
+    productService.create({ ...payload, imagen_url: "javascript:alert(1)" }),
+    { statusCode: 400 },
+  );
+  await assert.rejects(
+    productService.create({ ...payload, clase_etiqueta: "unknown" }),
+    { statusCode: 400 },
+  );
+  await assert.rejects(
+    productService.create({ ...payload, duracion_etiqueta_dias: 0 }),
+    { statusCode: 400 },
+  );
+});
+
+test("completa los productos nuevos con una presentación pública predeterminada", () => {
+  const product = toPublicProduct({
+    id_producto: 9,
+    nombre: "La Nueva",
+    precio_venta_actual: "14.50",
+    descripcion: null,
+    imagen_url: null,
+    imagen_alt: null,
+    etiqueta: null,
+    clase_etiqueta: null,
+    categoria: { nombre_categoria: "Hamburguesas" },
+  });
+
+  assert.equal(product.name, "La Nueva");
+  assert.equal(product.price, 1450);
+  assert.equal(product.category, "Hamburguesas");
+  assert.equal(product.badge, "Nuevo");
+  assert.match(product.image, /^https:\/\//);
+  assert.equal(product.imageAlt, "Producto La Nueva de Brasa Viva");
+  assert.equal(toPublicProduct({
+    ...product,
+    etiqueta: "Nuevo",
+    fecha_etiqueta_fin: new Date(Date.now() - 1_000),
+  }).badge, "");
+});
+
+test("valida el filtro de lotes por ingrediente", () => {
+  assert.equal(parseIngredientFilter(undefined), undefined);
+  assert.deepEqual(parseIngredientFilter("12"), { id_ingrediente: 12 });
+  assert.throws(() => parseIngredientFilter("0"), { statusCode: 400 });
+  assert.throws(() => parseIngredientFilter("1.5"), { statusCode: 400 });
+  assert.deepEqual(parseLotFilters({ id_producto: "4" }), {
+    ingrediente: { recetas: { some: { id_producto: 4 } } },
+  });
+  assert.deepEqual(parseLotFilters({ id_ingrediente: "2", id_producto: "4" }), {
+    id_ingrediente: 2,
+    ingrediente: { recetas: { some: { id_producto: 4 } } },
+  });
+  assert.throws(() => parseLotFilters({ id_producto: "nope" }), { statusCode: 400 });
+});
+
+test("explica por qué no se puede eliminar un registro relacionado", async () => {
+  const service = createResourceService({
+    delegate: {
+      delete: async () => {
+        throw Object.assign(new Error("foreign key constraint"), { code: "P2003" });
+      },
+    },
+    idField: "id_categoria",
+    fields: ["nombre_categoria"],
+    name: "CategoriaProducto",
+  });
+
+  await assert.rejects(service.remove(1), {
+    statusCode: 409,
+    message: "No se puede eliminar este registro porque otros datos dependen de él.",
+  });
 });

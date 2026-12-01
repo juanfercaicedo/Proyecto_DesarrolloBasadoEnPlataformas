@@ -1,0 +1,646 @@
+/* Ember app styles are imported from app.js so Vite bundles the shared site stylesheet. */
+
+.drawer-backdrop {
+  background: transparent;
+  border: 0;
+  cursor: default;
+  inset: 0;
+  padding: 0;
+  position: absolute;
+}
+
+.order-drawer .drawer-panel {
+  z-index: 1;
+}
+
+.ember-admin {
+  --admin-ink: #25231f;
+  --admin-muted: #746f66;
+  --admin-line: #ded8ce;
+  --admin-paper: #fffefa;
+  --admin-red: #b63a24;
+  background: #f5f2eb;
+  color: var(--admin-ink);
+  min-height: 100vh;
+  padding: 28px clamp(16px, 4vw, 56px) 56px;
+}
+
+.ember-admin button,
+.ember-admin input,
+.ember-admin select {
+  font: inherit;
+}
+
+.ember-admin button {
+  cursor: pointer;
+}
+
+.ember-admin button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.ember-admin-header,
+.ember-admin-user,
+.ember-admin-heading,
+.admin-form-actions {
+  align-items: center;
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+}
+
+.ember-admin-header {
+  border-bottom: 1px solid var(--admin-line);
+  margin: 0 auto 28px;
+  max-width: 1440px;
+  padding-bottom: 18px;
+}
+
+.ember-admin-brand {
+  color: var(--admin-ink);
+  font-family: Oswald, sans-serif;
+  font-size: 1.25rem;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.ember-admin-brand span {
+  color: var(--admin-muted);
+  display: block;
+  font: 500 .65rem 'DM Sans', sans-serif;
+  margin-top: 2px;
+  text-transform: uppercase;
+}
+
+.ember-admin-user {
+  font-size: .82rem;
+}
+
+.ember-admin-layout {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  margin: 0 auto;
+  max-width: 1440px;
+}
+
+.ember-admin-sidebar {
+  align-self: start;
+  background: var(--admin-ink);
+  display: grid;
+  gap: 5px;
+  padding: 16px 12px;
+  position: sticky;
+  top: 20px;
+}
+
+.ember-admin-sidebar button,
+.ember-admin-sidebar a {
+  background: transparent;
+  border: 0;
+  color: #e4dfd6;
+  font-size: .82rem;
+  padding: 12px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.ember-admin-sidebar button:hover,
+.ember-admin-sidebar button.is-current {
+  background: var(--admin-red);
+  color: white;
+}
+
+.admin-kicker {
+  color: var(--admin-red);
+  font-size: .72rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.ember-admin-sidebar .admin-kicker {
+  color: #e6bc61;
+  padding: 8px 12px 0;
+}
+
+.ember-admin-content {
+  min-width: 0;
+}
+
+.ember-admin-heading {
+  margin-bottom: 20px;
+}
+
+.ember-admin-heading h1,
+.ember-admin-login h1 {
+  font-family: Oswald, sans-serif;
+  font-size: clamp(2.2rem, 5vw, 3.5rem);
+  line-height: 1.05;
+  margin: 0;
+}
+
+.admin-primary-button,
+.admin-quiet-button,
+.admin-row-actions button,
+.admin-row-danger {
+  border: 0;
+  font-weight: 700;
+}
+
+.admin-primary-button {
+  background: var(--admin-red);
+  color: white;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.admin-quiet-button {
+  background: transparent;
+  color: var(--admin-red);
+  padding: 10px 0;
+}
+
+.ember-admin-form,
+.ember-admin-table-wrap,
+.ember-admin-login {
+  background: var(--admin-paper);
+  border: 1px solid var(--admin-line);
+}
+
+.ember-admin-form {
+  margin-bottom: 22px;
+  padding: 22px;
+}
+
+.ember-admin-form h2 {
+  font-family: Oswald, sans-serif;
+  font-size: 1.5rem;
+  margin: 0 0 18px;
+}
+
+.ember-admin-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-field {
+  color: var(--admin-ink);
+  display: grid;
+  font-size: .76rem;
+  font-weight: 700;
+  gap: 7px;
+}
+
+.admin-field-wide {
+  grid-column: 1 / -1;
+}
+
+.admin-field input,
+.admin-field select {
+  background: white;
+  border: 1px solid var(--admin-line);
+  border-radius: 0;
+  color: var(--admin-ink);
+  min-height: 44px;
+  padding: 9px 11px;
+  width: 100%;
+}
+
+.admin-checkbox {
+  align-items: center;
+  display: flex;
+  font-size: .78rem;
+  gap: 9px;
+}
+
+.admin-checkbox input {
+  accent-color: var(--admin-red);
+  height: 18px;
+  width: 18px;
+}
+
+.admin-form-actions {
+  justify-content: flex-start;
+  margin-top: 18px;
+}
+
+.ember-admin-table-wrap {
+  overflow-x: auto;
+}
+
+.ember-admin-table {
+  border-collapse: collapse;
+  font-size: .8rem;
+  min-width: 700px;
+  width: 100%;
+}
+
+.ember-admin-table th,
+.ember-admin-table td {
+  border-bottom: 1px solid var(--admin-line);
+  padding: 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ember-admin-table th {
+  color: var(--admin-muted);
+  font-size: .68rem;
+  text-transform: uppercase;
+}
+
+.ember-admin-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-product-name {
+  display: inline-block;
+  margin-right: 10px;
+}
+
+.admin-product-thumb {
+  height: 42px;
+  object-fit: cover;
+  vertical-align: middle;
+  width: 56px;
+}
+
+.admin-row-actions {
+  white-space: nowrap;
+}
+
+.admin-row-actions button,
+.admin-row-danger {
+  background: transparent;
+  color: var(--admin-red);
+  margin-right: 12px;
+  padding: 6px 0;
+}
+
+.ember-admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0 0 18px;
+}
+
+.ember-admin-filters .admin-field {
+  max-width: 360px;
+  width: 100%;
+}
+
+.ember-admin-notice {
+  background: #e8f0df;
+  border-left: 4px solid #637159;
+  font-size: .82rem;
+  margin: 0 0 18px;
+  padding: 13px 16px;
+}
+
+.ember-admin-notice.is-error {
+  background: #f8e5e0;
+  border-color: var(--admin-red);
+  color: #822616;
+}
+
+.admin-empty {
+  color: var(--admin-muted);
+  padding: 20px;
+}
+
+.ember-admin-login {
+  margin: 6vh auto;
+  max-width: 460px;
+  padding: clamp(24px, 5vw, 42px);
+}
+
+.ember-admin-login > .admin-kicker {
+  margin-top: 34px;
+}
+
+.admin-login-copy {
+  color: var(--admin-muted);
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+.ember-admin-login-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 26px;
+}
+
+.ember-admin-login-form .admin-primary-button {
+  margin-top: 4px;
+}
+
+.ember-account {
+  --account-paper: #fffefa;
+  --account-line: #ded8ce;
+  --account-ink: #25231f;
+  --account-muted: #746f66;
+  background: #f5f2eb;
+  color: var(--account-ink);
+  min-height: 100vh;
+  padding: 28px clamp(16px, 5vw, 72px) 60px;
+}
+
+.ember-account-header {
+  align-items: center;
+  border-bottom: 1px solid var(--account-line);
+  display: flex;
+  justify-content: space-between;
+  margin: 0 auto 44px;
+  max-width: 1200px;
+  padding-bottom: 18px;
+}
+
+.account-back-link {
+  border-bottom: 1px solid #b63a24;
+  color: var(--account-ink);
+  font-size: .8rem;
+  font-weight: 700;
+  padding-bottom: 5px;
+  text-decoration: none;
+}
+
+.account-intro,
+.ember-account-dashboard,
+.ember-account-grid {
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 1200px;
+}
+
+.account-intro {
+  margin-bottom: 34px;
+  max-width: 700px;
+  margin-left: max(0px, calc((100% - 1200px) / 2));
+}
+
+.account-intro h1 {
+  font-family: Oswald, sans-serif;
+  font-size: clamp(3rem, 8vw, 5rem);
+  line-height: 1.02;
+  margin: 0 0 16px;
+}
+
+.account-intro > p:last-child,
+.account-welcome > div > p:last-child {
+  color: var(--account-muted);
+  line-height: 1.6;
+}
+
+.ember-account-grid {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.account-card {
+  background: var(--account-paper);
+  border: 1px solid var(--account-line);
+  min-width: 0;
+  padding: clamp(18px, 3vw, 28px);
+}
+
+.account-card h2 {
+  font-family: Oswald, sans-serif;
+  font-size: 1.55rem;
+  margin: 0 0 18px;
+}
+
+.account-form {
+  display: grid;
+  gap: 13px;
+}
+
+.account-form h2 {
+  margin-bottom: 3px;
+}
+
+.account-form small,
+.account-note {
+  color: var(--account-muted);
+  font-size: .72rem;
+  line-height: 1.5;
+}
+
+.account-form-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.account-secondary-button {
+  background: transparent;
+  border: 1px solid var(--account-line);
+  color: var(--account-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  min-height: 42px;
+  padding: 8px 13px;
+}
+
+.account-welcome {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 25px;
+}
+
+.account-welcome h1 {
+  font-family: Oswald, sans-serif;
+  font-size: clamp(2.2rem, 5vw, 3.3rem);
+  margin: 0 0 4px;
+}
+
+.account-welcome > div > p:last-child {
+  margin: 0;
+}
+
+.address-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+}
+
+.address-item {
+  align-items: center;
+  border-top: 1px solid var(--account-line);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px 0;
+}
+
+.address-item h3 {
+  font-family: Oswald, sans-serif;
+  font-size: 1rem;
+  margin: 0 0 5px;
+  text-transform: uppercase;
+}
+
+.address-item p,
+.customer-order-heading span,
+.customer-order > p {
+  color: var(--account-muted);
+  font-size: .76rem;
+  line-height: 1.5;
+  margin: 0 0 4px;
+}
+
+.address-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 12px;
+}
+
+.address-item-actions button {
+  background: transparent;
+  border: 0;
+  color: #b63a24;
+  cursor: pointer;
+  font-size: .74rem;
+  font-weight: 700;
+  padding: 7px 0;
+}
+
+.customer-order-list {
+  display: grid;
+  gap: 14px;
+}
+
+.customer-order {
+  border-top: 1px solid var(--account-line);
+  padding-top: 14px;
+}
+
+.customer-order-heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.customer-order-heading strong {
+  font-family: Oswald, sans-serif;
+  text-transform: uppercase;
+}
+
+.customer-order ul {
+  font-size: .76rem;
+  line-height: 1.6;
+  margin: 9px 0;
+  padding-left: 18px;
+}
+
+.account-empty {
+  color: var(--account-muted);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.ember-account-message {
+  background: #e8f0df;
+  border-left: 4px solid #637159;
+  font-size: .82rem;
+  margin: 0 auto 18px;
+  max-width: 1200px;
+  padding: 13px 16px;
+}
+
+.ember-account-message.is-error {
+  background: #f8e5e0;
+  border-color: #b63a24;
+  color: #822616;
+}
+
+@media (max-width: 760px) {
+  .ember-account-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-welcome {
+    align-items: flex-start;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ember-account {
+    padding: 18px 14px 40px;
+  }
+
+  .ember-account-header {
+    margin-bottom: 30px;
+  }
+
+  .account-welcome,
+  .address-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 900px) {
+  .ember-admin-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .ember-admin-sidebar {
+    display: flex;
+    flex-wrap: wrap;
+    position: static;
+  }
+
+  .ember-admin-sidebar .admin-kicker {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .ember-admin {
+    padding: 18px 14px 36px;
+  }
+
+  .ember-admin-header,
+  .ember-admin-user,
+  .ember-admin-heading {
+    align-items: flex-start;
+  }
+
+  .ember-admin-header {
+    gap: 10px;
+  }
+
+  .ember-admin-user {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .ember-admin-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-field-wide {
+    grid-column: auto;
+  }
+
+  .ember-admin-form {
+    padding: 16px;
+  }
+
+  .ember-admin-heading {
+    flex-direction: column;
+  }
+}

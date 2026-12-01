@@ -195,16 +195,22 @@
       path: "/products/manage",
       idField: "id_producto",
       target: "#products-resource",
-      create: false,
-      remove: false,
+      remove: "retire",
+      createLabel: "Añadir producto",
+      description: "Completa los datos comerciales y visuales. Después de crear el producto, configura su receta para habilitar pedidos.",
+      autoFields: (data) => ({ id_usuario_admin: Number(data.userId) }),
       fields: [
+        { key: "imagen_url", label: "Imagen del producto (URL)", type: "url", optional: true, nullable: true },
+        { key: "nombre", label: "Nombre del producto", type: "text" },
+        { key: "precio_venta_actual", label: "Precio (USD)", type: "number", step: "0.01" },
         {
           key: "id_categoria",
           label: "Categoría",
           type: "select",
           options: (data) => data.categories.map((row) => [row.id_categoria, row.nombre_categoria]),
         },
-        { key: "precio_venta_actual", label: "Precio (USD)", type: "number", step: "0.01" },
+        { key: "etiqueta", label: "Etiqueta", type: "text", default: "Nuevo" },
+        { key: "duracion_etiqueta_dias", label: "Mostrar la etiqueta durante (días)", type: "number", min: "1", max: "365", step: "1", default: "7" },
         { key: "disponible", label: "Disponible para venta", type: "checkbox" },
       ],
       columns: (row, data) => [
@@ -212,9 +218,11 @@
         row.nombre,
         data.categories.find((category) => category.id_categoria === row.id_categoria)?.nombre_categoria ?? row.id_categoria,
         formatCurrency(row.precio_venta_actual),
+        row.etiqueta || "—",
+        row.duracion_etiqueta_dias ? `${row.duracion_etiqueta_dias} días` : "—",
         row.disponible ? "Disponible" : "No disponible",
       ],
-      headers: ["ID", "Producto", "Categoría", "Precio", "Estado"],
+      headers: ["ID", "Producto", "Categoría", "Precio", "Etiqueta", "Duración", "Estado"],
     },
     {
       key: "categories",
@@ -246,6 +254,20 @@
       path: "/ingredient-lots",
       idField: "id_lote",
       target: "#lots-resource",
+      filters: [
+        {
+          key: "id_ingrediente",
+          label: "Filtrar por ingrediente",
+          allLabel: "Todos los ingredientes",
+          options: (data) => data.ingredients.map((row) => [row.id_ingrediente, row.nombre]),
+        },
+        {
+          key: "id_producto",
+          label: "Filtrar por producto",
+          allLabel: "Todos los productos",
+          options: (data) => data.products.map((row) => [row.id_producto, row.nombre]),
+        },
+      ],
       fields: [
         {
           key: "id_ingrediente",
@@ -367,10 +389,48 @@
     refresh.className = "text-button";
     refresh.type = "button";
     refresh.textContent = "Actualizar";
-    heading.append(title, refresh);
+    const headingActions = document.createElement("div");
+    headingActions.className = "resource-heading-actions";
+    headingActions.append(refresh);
+    let addButton;
+    if (config.createLabel) {
+      addButton = document.createElement("button");
+      addButton.className = "button button-primary resource-add-button";
+      addButton.type = "button";
+      addButton.textContent = `+ ${config.createLabel}`;
+      addButton.setAttribute("aria-controls", `${config.key}-form`);
+      addButton.setAttribute("aria-expanded", "false");
+      headingActions.prepend(addButton);
+    }
+    heading.append(title, headingActions);
+
+    const filterControls = new Map();
+    let filterBar;
+    if (config.filters?.length) {
+      filterBar = document.createElement("div");
+      filterBar.className = "resource-filters";
+      config.filters.forEach((filter) => {
+        const wrapper = document.createElement("div");
+        wrapper.className = "resource-filter-field";
+        const label = document.createElement("label");
+        const control = document.createElement("select");
+        control.id = `${config.key}-filter-${filter.key}`;
+        label.htmlFor = control.id;
+        label.textContent = filter.label;
+        const allOption = document.createElement("option");
+        allOption.value = "";
+        allOption.textContent = filter.allLabel || "Todos";
+        control.append(allOption);
+        wrapper.append(label, control);
+        filterBar.append(wrapper);
+        filterControls.set(filter.key, control);
+      });
+    }
 
     const form = document.createElement("form");
     form.className = "resource-form";
+    form.id = `${config.key}-form`;
+    form.hidden = Boolean(config.createLabel);
     const controls = new Map();
     const error = document.createElement("p");
     error.className = "resource-error";
@@ -389,7 +449,10 @@
       label.textContent = field.label;
       if (field.type !== "select") control.type = field.type;
       if (field.step) control.step = field.step;
+      if (field.min) control.min = field.min;
+      if (field.max) control.max = field.max;
       if (field.placeholder) control.placeholder = field.placeholder;
+      if (field.default !== undefined) control.value = field.default;
       if (field.optional || field.optionalOnEdit) control.required = false;
       else control.required = true;
       if (field.type === "checkbox") {
@@ -409,7 +472,11 @@
     const submit = document.createElement("button");
     submit.className = "button button-primary";
     submit.type = "submit";
-    submit.textContent = config.create === false ? "Guardar cambios" : "Guardar";
+    submit.textContent = config.create === false
+      ? "Guardar cambios"
+      : config.createLabel
+        ? "Crear producto"
+        : "Guardar";
     const cancel = document.createElement("button");
     cancel.className = "cancel-edit";
     cancel.type = "button";
@@ -420,7 +487,16 @@
 
     const tableWrap = document.createElement("div");
     tableWrap.className = "table-wrap";
-    card.append(heading, form, tableWrap);
+    if (config.description) {
+      const description = document.createElement("p");
+      description.className = "admin-muted resource-description";
+      description.textContent = config.description;
+      card.append(heading, description, form);
+    } else {
+      card.append(heading, form);
+    }
+    if (filterBar) card.append(filterBar);
+    card.append(tableWrap);
     target.replaceChildren(card);
     let rows = [];
     let editing;
@@ -440,10 +516,17 @@
         }
         const field = config.fields.find((item) => item.key === key);
         if (field?.type === "password") control.required = config.create !== false;
+        if (field?.default !== undefined) control.value = field.default;
         control.disabled = config.create === false && !config.fields.some((item) => item.key === key);
       });
       cancel.hidden = true;
-      submit.textContent = config.create === false ? "Guardar cambios" : "Guardar";
+      form.hidden = Boolean(config.createLabel);
+      addButton?.setAttribute("aria-expanded", "false");
+      submit.textContent = config.create === false
+        ? "Guardar cambios"
+        : config.createLabel
+          ? "Crear producto"
+          : "Guardar";
       setError("");
     }
 
@@ -468,6 +551,25 @@
       });
     }
 
+    function updateFilterSelects(data) {
+      config.filters?.forEach((filter) => {
+        const control = filterControls.get(filter.key);
+        const selected = control.value;
+        control.replaceChildren();
+        const allOption = document.createElement("option");
+        allOption.value = "";
+        allOption.textContent = filter.allLabel || "Todos";
+        control.append(allOption);
+        filter.options(data).forEach(([value, label]) => {
+          const option = document.createElement("option");
+          option.value = String(value);
+          option.textContent = label;
+          control.append(option);
+        });
+        control.value = selected;
+      });
+    }
+
     async function load() {
       tableWrap.replaceChildren();
       const loading = document.createElement("p");
@@ -475,12 +577,15 @@
       loading.textContent = "Cargando...";
       tableWrap.append(loading);
       try {
-        const [result, data] = await Promise.all([
-          api(`${config.path}?limit=100`),
-          loadLookups(),
-        ]);
-        rows = result.data;
+        const data = await loadLookups();
         updateSelects(data);
+        updateFilterSelects(data);
+        const query = new URLSearchParams({ limit: "100" });
+        filterControls.forEach((control, key) => {
+          if (control.value) query.set(key, control.value);
+        });
+        const result = await api(`${config.path}?${query}`);
+        rows = result.data;
         renderTable(data);
       } catch (requestError) {
         tableWrap.replaceChildren();
@@ -509,10 +614,12 @@
             if (field?.type === "datetime-local" && value) value = new Date(value).toISOString().slice(0, 16);
             if (field?.type === "date" && value) value = new Date(value).toISOString().slice(0, 10);
             if (control.type === "checkbox") control.checked = Boolean(value);
-            else control.value = value ?? "";
+            else control.value = value ?? field?.default ?? "";
             control.required = field?.type === "password" ? false : !(field?.optional || field?.optionalOnEdit);
           });
           cancel.hidden = false;
+          form.hidden = false;
+          addButton?.setAttribute("aria-expanded", "true");
           submit.textContent = "Guardar cambios";
           setError("");
           form.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -524,15 +631,23 @@
           const remove = document.createElement("button");
           remove.className = "text-button";
           remove.type = "button";
-          remove.textContent = "Eliminar";
+          remove.textContent = config.remove === "retire" ? "Retirar" : "Eliminar";
           remove.addEventListener("click", async () => {
-            if (!window.confirm(`¿Eliminar el registro ${row[config.idField]}?`)) return;
+            const isRetire = config.remove === "retire";
+            const prompt = isRetire
+              ? `¿Retirar “${row.nombre}” del menú? Se conservará el historial de ventas.`
+              : `¿Eliminar el registro ${row[config.idField]}?`;
+            if (!window.confirm(prompt)) return;
+            remove.disabled = true;
             try {
-              await api(`${config.path}/${row[config.idField]}`, { method: "DELETE" });
-              showNotice("Registro eliminado.");
+              await api(`${config.path}/${row[config.idField]}`, isRetire
+                ? { method: "PATCH", body: { disponible: false } }
+                : { method: "DELETE" });
+              showNotice(isRetire ? "Producto retirado del menú." : "Registro eliminado.");
               await load();
             } catch (requestError) {
               showNotice(requestError.message, true);
+              remove.disabled = false;
             }
           });
           actionCell.append(remove);
@@ -572,6 +687,7 @@
         Object.assign(payload, config.autoFields({ userId: getAdminId() }));
       }
       const originalLabel = submit.textContent;
+      const wasEditing = Boolean(editing);
       submit.disabled = true;
       try {
         const path = editing ? `${config.path}/${editing[config.idField]}` : config.path;
@@ -587,12 +703,19 @@
         setError(requestError.message);
       } finally {
         submit.disabled = false;
-        if (!editing) submit.textContent = originalLabel;
+        if (wasEditing && editing) submit.textContent = originalLabel;
       }
     });
 
     cancel.addEventListener("click", resetForm);
     refresh.addEventListener("click", load);
+    addButton?.addEventListener("click", () => {
+      resetForm();
+      form.hidden = false;
+      addButton.setAttribute("aria-expanded", "true");
+      controls.get("nombre")?.focus();
+    });
+    filterControls.forEach((control) => control.addEventListener("change", load));
     resetForm();
     return load;
   }
