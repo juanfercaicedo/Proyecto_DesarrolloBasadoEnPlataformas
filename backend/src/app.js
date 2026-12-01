@@ -1,12 +1,14 @@
 import express from "express";
-import { apiRouter } from "./routes/apiRoutes.js";
-import { errorHandler } from "./middlewares/errorHandler.js";
 import { AppError } from "./errors/AppError.js";
+import { errorHandler } from "./middlewares/errorHandler.js";
+import { apiRouter } from "./routes/apiRoutes.js";
 
 const defaultOrigins = [
   "https://juanfercaicedo.github.io",
   "http://localhost:5500",
   "http://127.0.0.1:5500",
+  "http://localhost:4200",
+  "http://127.0.0.1:4200",
 ];
 const allowedOrigins = new Set(
   (process.env.FRONTEND_ORIGINS || defaultOrigins.join(","))
