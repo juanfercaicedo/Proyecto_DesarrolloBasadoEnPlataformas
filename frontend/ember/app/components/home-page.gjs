@@ -1,11 +1,20 @@
 import Component from '@glimmer/component';
+import { registerDestructor } from '@ember/destroyable';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import { tracked } from '@glimmer/tracking';
 import { pageTitle } from 'ember-page-title';
 import { on } from '@ember/modifier';
 import apiBaseUrl from '../utils/api-base-url';
+import { subscribeToCatalogUpdates } from '../utils/catalog-updates';
+import resolveApiImageUrl from '../utils/resolve-api-image-url';
 const customerSessionKey = 'brasa-viva-customer-session';
+const legacyCategoryFallback = [
+  'Hamburguesas',
+  'Acompañamientos',
+  'Bebidas',
+  'Postres',
+];
 
 function formatPrice(value) {
   return new Intl.NumberFormat('en-US', {
@@ -24,10 +33,23 @@ function getProductCategory(product) {
     .replace(/[^a-z0-9]+/g, '');
 }
 
+function getCategoryKey(category) {
+  return Number.isSafeInteger(category.id_categoria)
+    ? String(category.id_categoria)
+    : `name:${category.nombre_categoria}`;
+}
+
+function getProductCategoryKey(product) {
+  return Number.isSafeInteger(product.categoryId)
+    ? String(product.categoryId)
+    : `name:${product.category}`;
+}
+
 export default class HomePage extends Component {
   @tracked products = [];
+  @tracked categories = [];
   @tracked cart = [];
-  @tracked activeCategory = 'hamburguesas';
+  @tracked activeCategory = '';
   @tracked isLoading = true;
   @tracked catalogError = '';
   @tracked liveMessage = '';
@@ -56,14 +78,26 @@ export default class HomePage extends Component {
       console.error('No se pudo leer la preferencia de tema guardada.', error);
     }
     document.body.dataset.theme = this.isDarkTheme ? 'dark' : 'light';
+    const unsubscribeCatalogUpdates = subscribeToCatalogUpdates(() => {
+      this.loadProducts();
+    });
+    registerDestructor(this, unsubscribeCatalogUpdates);
     this.loadProducts();
     this.initializeCustomerSession();
   }
 
   get visibleProducts() {
     return this.products.filter(
-      (product) => getProductCategory(product) === this.activeCategory,
+      (product) => getProductCategoryKey(product) === this.activeCategory,
     );
+  }
+
+  get categoryTabs() {
+    return this.categories.map((category) => ({
+      ...category,
+      key: getCategoryKey(category),
+      isActive: getCategoryKey(category) === this.activeCategory,
+    }));
   }
 
   get itemCount() {
@@ -101,22 +135,6 @@ export default class HomePage extends Component {
 
   get isDineIn() {
     return this.orderMode === 'En restaurante';
-  }
-
-  get isHamburgersActive() {
-    return this.activeCategory === 'hamburguesas';
-  }
-
-  get isSidesActive() {
-    return this.activeCategory === 'acompanamientos';
-  }
-
-  get isDrinksActive() {
-    return this.activeCategory === 'bebidas';
-  }
-
-  get isDessertsActive() {
-    return this.activeCategory === 'postres';
   }
 
   get hideDeliveryFields() {
@@ -191,6 +209,8 @@ export default class HomePage extends Component {
       typeof product.description === 'string' &&
       typeof product.category === 'string' &&
       product.category.trim() &&
+      (product.categoryId === undefined ||
+        (Number.isSafeInteger(product.categoryId) && product.categoryId > 0)) &&
       typeof product.image === 'string' &&
       typeof product.imageAlt === 'string' &&
       typeof product.badge === 'string' &&
@@ -213,7 +233,62 @@ export default class HomePage extends Component {
       ) {
         throw new Error('El catálogo tiene un formato inválido.');
       }
-      this.products = result.products;
+      const categories =
+        result.categories === undefined
+          ? Array.from(
+              new Map(
+                [
+                  ...legacyCategoryFallback.map((name) => [
+                    name,
+                    { nombre_categoria: name },
+                  ]),
+                  ...result.products.map((product) => [
+                    product.category,
+                    { nombre_categoria: product.category },
+                  ]),
+                ],
+              ).values(),
+            )
+          : result.categories;
+      if (
+        !Array.isArray(categories) ||
+        !categories.every(
+          (category) =>
+            category &&
+            typeof category.nombre_categoria === 'string' &&
+            category.nombre_categoria.trim() &&
+            (category.id_categoria === undefined ||
+              (Number.isSafeInteger(category.id_categoria) &&
+                category.id_categoria > 0)),
+        ) ||
+        !result.products.every((product) =>
+          categories.some(
+            (category) => category.nombre_categoria === product.category,
+          ),
+        )
+      ) {
+        throw new Error('Las categorías del catálogo tienen un formato inválido.');
+      }
+      this.categories = categories;
+      this.products = result.products.map((product) => ({
+        ...product,
+        image: resolveApiImageUrl(product.image),
+      }));
+      if (
+        !categories.some(
+          (category) => getCategoryKey(category) === this.activeCategory,
+        )
+      ) {
+        const defaultCategory =
+          categories.find(
+            (category) =>
+              getProductCategory({ category: category.nombre_categoria }) ===
+              'hamburguesas',
+          ) || categories[0];
+        this.activeCategory = defaultCategory
+          ? getCategoryKey(defaultCategory)
+          : '';
+      }
       this.cart = this.restoreCart();
       this.persistCart();
     } catch (error) {
@@ -770,34 +845,15 @@ export default class HomePage extends Component {
           role="group"
           aria-label="Filtrar productos por categoría"
         >
-          <button
-            class={{if this.isHamburgersActive "active"}}
-            type="button"
-            data-category="hamburguesas"
-            aria-pressed={{if this.isHamburgersActive "true" "false"}}
-            {{on "click" this.selectCategory}}
-          >Hamburguesas</button>
-          <button
-            class={{if this.isSidesActive "active"}}
-            type="button"
-            data-category="acompanamientos"
-            aria-pressed={{if this.isSidesActive "true" "false"}}
-            {{on "click" this.selectCategory}}
-          >Acompañamientos</button>
-          <button
-            class={{if this.isDrinksActive "active"}}
-            type="button"
-            data-category="bebidas"
-            aria-pressed={{if this.isDrinksActive "true" "false"}}
-            {{on "click" this.selectCategory}}
-          >Bebidas</button>
-          <button
-            class={{if this.isDessertsActive "active"}}
-            type="button"
-            data-category="postres"
-            aria-pressed={{if this.isDessertsActive "true" "false"}}
-            {{on "click" this.selectCategory}}
-          >Postres</button>
+          {{#each this.categoryTabs key="key" as |category|}}
+            <button
+              class={{if category.isActive "active"}}
+              type="button"
+              data-category={{category.key}}
+              aria-pressed={{if category.isActive "true" "false"}}
+              {{on "click" this.selectCategory}}
+            >{{category.nombre_categoria}}</button>
+          {{/each}}
         </div>
         {{#if this.isLoading}}<p class="category-empty" role="status">Cargando
             el menú…</p>{{/if}}

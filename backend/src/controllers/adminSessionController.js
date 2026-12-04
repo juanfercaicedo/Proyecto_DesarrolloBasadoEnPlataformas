@@ -17,11 +17,11 @@ export const adminSessionController = {
 
       const user = await prisma.usuario.findUnique({
         where: { correo: email },
-        include: { rol: true },
+        include: { rolesUsuario: { include: { rol: true } } },
       });
       if (
         !user ||
-        user.rol.nombre_rol !== "Administrador" ||
+        !user.rolesUsuario.some(({ rol }) => rol.nombre_rol === "Administrador") ||
         !(await bcrypt.compare(password, user.contrasena_hash))
       ) {
         return response.status(401).json({ error: "Correo o contraseña no válidos." });

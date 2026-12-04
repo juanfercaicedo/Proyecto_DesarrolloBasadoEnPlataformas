@@ -268,6 +268,21 @@
   width: 56px;
 }
 
+.admin-product-preview {
+  grid-column: 1 / -1;
+  max-height: 180px;
+  max-width: 280px;
+  object-fit: cover;
+}
+
+.admin-image-selection {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
 .admin-row-actions {
   white-space: nowrap;
 }
@@ -309,6 +324,203 @@
 .admin-empty {
   color: var(--admin-muted);
   padding: 20px;
+}
+
+.inventory-heading {
+  align-items: flex-start;
+}
+
+.inventory-intro,
+.inventory-section-description,
+.inventory-management-description {
+  color: var(--admin-muted);
+  font-size: .84rem;
+  line-height: 1.55;
+  margin: 10px 0 0;
+  max-width: 720px;
+}
+
+.inventory-summary {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 20px;
+}
+
+.inventory-summary article,
+.inventory-section,
+.inventory-management {
+  background: var(--admin-paper);
+  border: 1px solid var(--admin-line);
+}
+
+.inventory-summary article {
+  min-width: 0;
+  padding: 18px;
+}
+
+.inventory-summary-label {
+  color: var(--admin-muted);
+  display: block;
+  font-size: .76rem;
+  font-weight: 700;
+}
+
+.inventory-summary-value {
+  display: block;
+  font-family: Oswald, sans-serif;
+  font-size: 2rem;
+  line-height: 1.2;
+  margin-top: 5px;
+}
+
+.inventory-summary-detail {
+  color: var(--admin-muted);
+  font-size: .75rem;
+  margin: 6px 0 0;
+}
+
+.inventory-section {
+  margin-bottom: 18px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 22px);
+}
+
+.inventory-section-heading {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.inventory-section-heading h2,
+.inventory-inline-form h3 {
+  font-family: Oswald, sans-serif;
+  font-size: 1.35rem;
+  margin: 0;
+}
+
+.inventory-status {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: .7rem;
+  font-weight: 700;
+  margin: 4px 0 0;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+
+.inventory-status.is-pending,
+.inventory-status.is-near-expiry {
+  background: #fff1d2;
+  color: #694c00;
+}
+
+.inventory-status.is-complete,
+.inventory-status.is-current {
+  background: #e8f0df;
+  color: #354a30;
+}
+
+.inventory-status.is-expired {
+  background: #f8e5e0;
+  color: #822616;
+}
+
+.inventory-stock-critical {
+  color: #822616;
+}
+
+.inventory-action-button {
+  font-size: .76rem;
+  min-height: 38px;
+  padding: 0 11px;
+  white-space: nowrap;
+}
+
+.inventory-empty,
+.inventory-loading {
+  background: #f4f1e9;
+  color: var(--admin-muted);
+  font-size: .82rem;
+  line-height: 1.5;
+  margin: 0;
+  padding: 15px;
+}
+
+.inventory-empty {
+  background: #e8f0df;
+  color: #354a30;
+}
+
+.inventory-filters {
+  align-items: end;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  margin-bottom: 18px;
+}
+
+.inventory-filters select {
+  background: white;
+  border: 1px solid var(--admin-line);
+  color: var(--admin-ink);
+  min-height: 44px;
+  padding: 9px 11px;
+  width: 100%;
+}
+
+.inventory-clear-filters {
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+.inventory-result-count {
+  color: var(--admin-muted);
+  font-size: .78rem;
+  white-space: nowrap;
+}
+
+.inventory-inline-form {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0 0 18px;
+}
+
+.inventory-inline-form > div:first-child,
+.inventory-inline-form .admin-form-actions {
+  grid-column: 1 / -1;
+}
+
+.inventory-form-note {
+  color: var(--admin-muted);
+  font-size: .82rem;
+  margin: 8px 0 0;
+}
+
+.inventory-inline-form .admin-form-actions {
+  margin-top: 0;
+}
+
+.inventory-management {
+  margin-top: 24px;
+  padding: 18px;
+}
+
+.inventory-management summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 28px;
+}
+
+.inventory-management-description {
+  margin-bottom: 16px;
+}
+
+.inventory-management .ember-admin-subsection {
+  margin-top: 16px;
 }
 
 .ember-admin-login {
@@ -597,6 +809,18 @@
     grid-template-columns: 1fr;
   }
 
+  .inventory-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-clear-filters {
+    justify-self: start;
+  }
+
   .ember-admin-sidebar {
     display: flex;
     flex-wrap: wrap;
@@ -642,5 +866,20 @@
 
   .ember-admin-heading {
     flex-direction: column;
+  }
+
+  .inventory-summary,
+  .inventory-filters,
+  .inventory-inline-form {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-section-heading {
+    flex-direction: column;
+  }
+
+  .inventory-inline-form > div:first-child,
+  .inventory-inline-form .admin-form-actions {
+    grid-column: auto;
   }
 }

@@ -20,6 +20,7 @@ export function toPublicProduct(product, catalogEntry) {
     badge: badgeHasExpired ? "" : badge,
     badgeClass: product.clase_etiqueta || catalogEntry?.badgeClass || "",
     id: product.id_producto,
+    categoryId: product.id_categoria,
     price: Math.round(Number(product.precio_venta_actual) * 100),
     category: product.categoria?.nombre_categoria,
   };

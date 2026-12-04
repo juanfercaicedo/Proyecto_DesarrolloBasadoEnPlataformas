@@ -12,7 +12,9 @@ export default class ResourceEditor extends Component {
 
   get fields() {
     return this.args.config.fields.map((field) => {
-      const options = field.optionsKey ? this.args.lookups[field.optionsKey] || [] : [];
+      const options = field.optionsKey
+        ? this.args.lookups[field.optionsKey] || []
+        : field.options || [];
       const value = Object.hasOwn(this.values, field.key)
         ? this.values[field.key]
         : field.default ?? '';
@@ -23,9 +25,11 @@ export default class ResourceEditor extends Component {
         isCheckbox: field.type === 'checkbox',
         isSelect: field.type === 'select',
         options: options.map((option) => ({
-          value: option[field.valueKey],
-          label: option[field.labelKey],
-          selected: String(option[field.valueKey]) === String(value),
+          value: option[field.valueKey ?? 'value'],
+          label: field.unitLabelKey
+            ? `${option[field.labelKey ?? 'label']} (${option[field.unitLabelKey]})`
+            : option[field.labelKey ?? 'label'],
+          selected: String(option[field.valueKey ?? 'value']) === String(value),
         })),
       };
     });
@@ -67,7 +71,15 @@ export default class ResourceEditor extends Component {
 
   @action
   update(field, event) {
-    const value = field.type === 'checkbox' ? event.target.checked : event.target.value;
+    let value = field.type === 'checkbox' ? event.target.checked : event.target.value;
+    if (field.filter === 'phone') {
+      const sanitized = value.replace(/[^0-9+() -]/g, '');
+      value =
+        sanitized[0] === '+'
+          ? `+${sanitized.slice(1).replace(/\+/g, '')}`
+          : sanitized.replace(/\+/g, '');
+      event.target.value = value;
+    }
     this.values = { ...this.values, [field.key]: value };
   }
 
@@ -85,7 +97,10 @@ export default class ResourceEditor extends Component {
         continue;
       }
       if (field.type === 'checkbox') payload[field.key] = Boolean(raw);
-      else if (field.type === 'number' || field.type === 'select') payload[field.key] = Number(raw);
+      else if (
+        field.type === 'number' ||
+        (field.type === 'select' && field.valueType !== 'string')
+      ) payload[field.key] = Number(raw);
       else if (field.type === 'datetime-local') payload[field.key] = new Date(raw).toISOString();
       else if (field.type === 'date') payload[field.key] = new Date(`${raw}T00:00:00.000Z`).toISOString();
       else payload[field.key] = raw;
@@ -136,6 +151,7 @@ export default class ResourceEditor extends Component {
         minimumFractionDigits: 2,
       }).format(Number(value) || 0);
     }
+    if (column.format === 'principal') return value ? 'Principal' : 'Adicional';
     if (column.format === 'date') {
       const date = new Date(value);
       return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleDateString('es-CO');
@@ -153,7 +169,7 @@ export default class ResourceEditor extends Component {
       <form class="ember-admin-form" {{on "submit" this.submit}}>
         <h2>{{if this.editingId "Editar registro" "Nuevo registro"}}</h2>
         <div class="ember-admin-fields">
-          {{#each this.fields as |field|}}
+          {{#each this.fields key="key" as |field|}}
             {{#if field.isCheckbox}}
               <label class="admin-checkbox"><input type="checkbox" checked={{field.value}} {{on "change" (fn this.update field)}}> {{field.label}}</label>
             {{else}}
@@ -161,10 +177,10 @@ export default class ResourceEditor extends Component {
                 {{#if field.isSelect}}
                   <select required={{not field.optional}} {{on "change" (fn this.update field)}}>
                     <option value="">Selecciona…</option>
-                    {{#each field.options as |option|}}<option value={{option.value}} selected={{option.selected}}>{{option.label}}</option>{{/each}}
+                    {{#each field.options as |choice|}}<option value={{choice.value}} selected={{choice.selected}}>{{choice.label}}</option>{{/each}}
                   </select>
                 {{else}}
-                  <input type={{field.type}} value={{field.value}} step={{field.step}} min={{field.min}} max={{field.max}} placeholder={{field.placeholder}} required={{field.required}} {{on "input" (fn this.update field)}}>
+                  <input type={{field.type}} value={{field.value}} step={{field.step}} min={{field.min}} max={{field.max}} maxlength={{field.maxLength}} inputmode={{field.inputMode}} pattern={{field.pattern}} placeholder={{field.placeholder}} required={{field.required}} {{on "input" (fn this.update field)}}>
                 {{/if}}
               </label>
             {{/if}}

@@ -5,8 +5,23 @@ import { tracked } from '@glimmer/tracking';
 import { pageTitle } from 'ember-page-title';
 import { on } from '@ember/modifier';
 import apiBaseUrl from '../utils/api-base-url';
+import { notifyCatalogUpdated } from '../utils/catalog-updates';
+import resolveApiImageUrl from '../utils/resolve-api-image-url';
 import ResourceEditor from './resource-editor';
 const sessionKey = 'brasa-viva-admin-session';
+const supportedProductImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const maxProductImageSize = 5 * 1024 * 1024;
+const measurementUnits = [
+  { value: 'mg', label: 'mg · miligramos' },
+  { value: 'g', label: 'g · gramos' },
+  { value: 'KG', label: 'kg · kilogramos' },
+  { value: 'oz', label: 'oz · onza de masa' },
+  { value: 'lb', label: 'lb · libras' },
+  { value: 'mL', label: 'mL · mililitros' },
+  { value: 'L', label: 'L · litros' },
+  { value: 'fl oz', label: 'fl oz · onza líquida' },
+  { value: 'Unidad', label: 'Unidad · conteo' },
+];
 
 const resourceConfigs = [
   {
@@ -18,7 +33,7 @@ const resourceConfigs = [
     key: 'ingredients', title: 'Ingredientes', path: '/ingredients', idField: 'id_ingrediente',
     fields: [
       { key: 'nombre', label: 'Nombre', type: 'text' },
-      { key: 'unidad_medida', label: 'Unidad de medida', type: 'text', placeholder: 'KG, g, unidad…' },
+      { key: 'unidad_medida', label: 'Unidad de medida', type: 'select', valueType: 'string', options: measurementUnits },
       { key: 'stock_minimo', label: 'Stock mínimo', type: 'number', step: '0.001' },
     ],
     columns: [{ key: 'id_ingrediente', label: 'ID' }, { key: 'nombre', label: 'Ingrediente' }, { key: 'unidad_medida', label: 'Unidad' }, { key: 'stock_minimo', label: 'Mínimo' }],
@@ -26,12 +41,12 @@ const resourceConfigs = [
   {
     key: 'lots', title: 'Lotes de inventario', path: '/ingredient-lots', idField: 'id_lote',
     fields: [
-      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre' },
+      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre', unitLabelKey: 'unidad_medida' },
       { key: 'codigo_lote', label: 'Código de lote', type: 'text' },
       { key: 'fecha_ingreso', label: 'Fecha de ingreso', type: 'datetime-local' },
       { key: 'fecha_vencimiento', label: 'Fecha de vencimiento', type: 'date' },
-      { key: 'cantidad_inicial', label: 'Cantidad recibida', type: 'number', step: '0.001' },
-      { key: 'cantidad_disponible', label: 'Cantidad disponible', type: 'number', step: '0.001' },
+      { key: 'cantidad_inicial', label: 'Cantidad recibida (unidad del ingrediente)', type: 'number', min: '0.001', step: '0.001' },
+      { key: 'cantidad_disponible', label: 'Cantidad disponible (unidad del ingrediente)', type: 'number', min: '0', step: '0.001' },
     ],
     columns: [
       { key: 'id_lote', label: 'ID' },
@@ -44,22 +59,31 @@ const resourceConfigs = [
     key: 'suppliers', title: 'Proveedores', path: '/suppliers', idField: 'id_proveedor',
     fields: [
       { key: 'nombre', label: 'Nombre del proveedor', type: 'text' },
-      { key: 'telefono', label: 'Teléfono', type: 'tel' },
-      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre' },
-      { key: 'cantidad_por_pedido', label: 'Cantidad habitual', type: 'number', step: '0.001' },
+      {
+        key: 'telefono',
+        label: 'Teléfono',
+        type: 'tel',
+        inputMode: 'tel',
+        pattern: '[+]?[0-9 ()-]{7,20}',
+        maxLength: 20,
+        filter: 'phone',
+      },
+      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre', unitLabelKey: 'unidad_medida' },
+      { key: 'unidad_medida', label: 'Unidad de compra', type: 'select', valueType: 'string', options: measurementUnits },
+      { key: 'cantidad_por_pedido', label: 'Cantidad habitual por pedido', type: 'number', min: '0.001', step: '0.001' },
     ],
     columns: [
       { key: 'id_proveedor', label: 'ID' }, { key: 'nombre', label: 'Proveedor' }, { key: 'telefono', label: 'Teléfono' },
       { key: 'id_ingrediente', label: 'Ingrediente', lookupKey: 'ingredients', lookupValueKey: 'id_ingrediente', lookupLabelKey: 'nombre' },
-      { key: 'cantidad_por_pedido', label: 'Cantidad' },
+      { key: 'cantidad_por_pedido', label: 'Cantidad' }, { key: 'unidad_medida', label: 'Unidad de compra' },
     ],
   },
   {
     key: 'recipes', title: 'Ingredientes por receta', path: '/recipes', idField: 'id_receta',
     fields: [
       { key: 'id_producto', label: 'Producto', type: 'select', optionsKey: 'products', valueKey: 'id_producto', labelKey: 'nombre' },
-      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre' },
-      { key: 'cantidad_necesaria', label: 'Cantidad por unidad', type: 'number', step: '0.001' },
+      { key: 'id_ingrediente', label: 'Ingrediente', type: 'select', optionsKey: 'ingredients', valueKey: 'id_ingrediente', labelKey: 'nombre', unitLabelKey: 'unidad_medida' },
+      { key: 'cantidad_necesaria', label: 'Cantidad necesaria (unidad del ingrediente)', type: 'number', min: '0.001', step: '0.001' },
     ],
     columns: [
       { key: 'id_receta', label: 'ID' },
@@ -83,7 +107,28 @@ const resourceConfigs = [
       { key: 'id_rol', label: 'Rol', lookupKey: 'roles', lookupValueKey: 'id_rol', lookupLabelKey: 'nombre_rol' },
     ],
   },
+  {
+    key: 'userRoles', title: 'Roles asignados', path: '/user-roles', idField: 'id_usuario_rol',
+    fields: [
+      { key: 'id_usuario', label: 'Usuario', type: 'select', optionsKey: 'users', valueKey: 'id_usuario', labelKey: 'correo' },
+      { key: 'id_rol', label: 'Rol', type: 'select', optionsKey: 'roles', valueKey: 'id_rol', labelKey: 'nombre_rol' },
+    ],
+    columns: [
+      { key: 'id_usuario', label: 'Usuario', lookupKey: 'users', lookupValueKey: 'id_usuario', lookupLabelKey: 'correo' },
+      { key: 'id_rol', label: 'Rol', lookupKey: 'roles', lookupValueKey: 'id_rol', lookupLabelKey: 'nombre_rol' },
+      { key: 'es_principal', label: 'Asignación', format: 'principal' },
+    ],
+  },
 ];
+
+const recipeEditorConfig = (() => {
+  const config = resourceConfigs.find((item) => item.key === 'recipes');
+  return {
+    ...config,
+    fields: config.fields.filter((field) => field.key !== 'id_producto'),
+    columns: config.columns.filter((column) => column.key !== 'id_producto'),
+  };
+})();
 
 async function parseResponse(response) {
   if (response.status === 204) return null;
@@ -112,6 +157,8 @@ export default class AdminPage extends Component {
   @tracked productPrice = '';
   @tracked productCategoryId = '';
   @tracked productImageUrl = '';
+  @tracked productImageFile = null;
+  @tracked productImagePreview = '';
   @tracked productLabel = 'Nuevo';
   @tracked labelDuration = '7';
   @tracked productAvailable = true;
@@ -119,14 +166,17 @@ export default class AdminPage extends Component {
   @tracked products = [];
   @tracked ingredients = [];
   @tracked lots = [];
+  @tracked isLoadingLots = false;
   @tracked ingredientFilter = '';
   @tracked productFilter = '';
+  @tracked recipeProductFilter = '';
   @tracked resourceRows = {};
   @tracked lookups = {};
   @tracked orders = [];
   @tracked statuses = [];
   @tracked lowStock = [];
   @tracked supplierOrders = [];
+  @tracked isSavingSupplierOrder = false;
   @tracked reportSince = '';
   @tracked reportUntil = '';
   @tracked reportSummary = null;
@@ -135,6 +185,7 @@ export default class AdminPage extends Component {
   @tracked supplierOrderId = '';
   @tracked supplierOrderQuantity = '';
   @tracked receivingSupplierOrder = false;
+  @tracked isReceivingSupplierOrder = false;
   @tracked receivingLotCode = '';
   @tracked receivingExpiration = '';
   @tracked pendingOrder = null;
@@ -181,12 +232,22 @@ export default class AdminPage extends Component {
     return this.activeView === 'users';
   }
 
+  get isUserRolesView() {
+    return this.activeView === 'userRoles';
+  }
+
   get activeResourceConfig() {
-    return resourceConfigs.find((config) => config.key === this.activeView);
+    return this.activeView === 'recipes'
+      ? recipeEditorConfig
+      : resourceConfigs.find((config) => config.key === this.activeView);
   }
 
   get activeResourceRows() {
-    return this.resourceRows[this.activeView] || [];
+    const rows = this.resourceRows[this.activeView] || [];
+    if (this.activeView !== 'recipes' || !this.recipeProductFilter) return rows;
+    return rows.filter(
+      (row) => String(row.id_producto) === this.recipeProductFilter,
+    );
   }
 
   get ingredientResourceConfig() {
@@ -225,11 +286,57 @@ export default class AdminPage extends Component {
     }));
   }
 
+  get supplierOrderUnit() {
+    const supplier = this.orderSuppliers.find(
+      (item) => item.id_proveedor === Number(this.supplierOrderId),
+    );
+    return supplier?.unidad_medida || this.pendingOrder?.ingredientUnit || '';
+  }
+
   get supplierOrderRows() {
     return this.supplierOrders.map((order) => ({
       ...order,
+      quantityUnit:
+        order.unidad_medida ||
+        order.proveedor?.unidad_medida ||
+        order.ingrediente?.unidad_medida ||
+        '',
       isPending: order.estado === 'Pendiente',
     }));
+  }
+
+  get pendingSupplierOrderCount() {
+    return this.supplierOrders.filter((order) => order.estado === 'Pendiente').length;
+  }
+
+  get hasInventoryFilters() {
+    return Boolean(this.ingredientFilter || this.productFilter);
+  }
+
+  get inventoryLotRows() {
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+    return this.lots.map((lot) => {
+      const expiryDate = new Date(lot.fecha_vencimiento).toISOString().slice(0, 10);
+      const daysUntilExpiry = Math.round(
+        (Date.parse(`${expiryDate}T00:00:00.000Z`) - today) / 86_400_000,
+      );
+      const expiryStatus = daysUntilExpiry < 0
+        ? { label: 'Vencido', className: 'is-expired' }
+        : daysUntilExpiry <= 14
+          ? {
+            label: daysUntilExpiry === 0
+              ? 'Vence hoy'
+              : daysUntilExpiry === 1
+                ? 'Vence mañana'
+                : `Vence en ${daysUntilExpiry} días`,
+            className: 'is-near-expiry',
+          }
+          : { label: 'Vigente', className: 'is-current' };
+
+      return { ...lot, ...expiryStatus };
+    });
   }
 
   get categoryOptions() {
@@ -253,8 +360,19 @@ export default class AdminPage extends Component {
     }));
   }
 
+  get recipeProductOptions() {
+    return (this.lookups.products || []).map((product) => ({
+      ...product,
+      selected: String(product.id_producto) === this.recipeProductFilter,
+    }));
+  }
+
   get submitLabel() {
     return this.editingProductId ? 'Guardar cambios' : 'Crear producto';
+  }
+
+  get imagePreviewUrl() {
+    return this.productImagePreview || resolveApiImageUrl(this.productImageUrl);
   }
 
   @action
@@ -270,6 +388,43 @@ export default class AdminPage extends Component {
   @action
   updateProductField(field, event) {
     this[field] = event.target.value;
+  }
+
+  @action
+  updateProductImage(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!supportedProductImageTypes.has(file.type) || file.size > maxProductImageSize) {
+      event.target.value = '';
+      this.productImageFile = null;
+      this.clearProductImagePreview();
+      this.showNotice('Usa una imagen JPG, PNG o WebP de máximo 5 MB.', true);
+      return;
+    }
+    this.clearProductImagePreview();
+    this.productImageFile = file;
+    this.productImagePreview = URL.createObjectURL(file);
+    this.clearNotice();
+  }
+
+  @action
+  clearProductImageFile(event) {
+    const fileInput = event.currentTarget.form?.querySelector('input[type="file"]');
+    if (fileInput) fileInput.value = '';
+    this.productImageFile = null;
+    this.clearProductImagePreview();
+  }
+
+  clearProductImagePreview() {
+    if (this.productImagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(this.productImagePreview);
+    }
+    this.productImagePreview = '';
+  }
+
+  @action
+  resolveProductImageUrl(imageUrl) {
+    return resolveApiImageUrl(imageUrl);
   }
 
   @action
@@ -373,6 +528,7 @@ export default class AdminPage extends Component {
   }
 
   async loadLots() {
+    this.isLoadingLots = true;
     const query = new URLSearchParams({ limit: '100' });
     if (this.ingredientFilter) query.set('id_ingrediente', this.ingredientFilter);
     if (this.productFilter) query.set('id_producto', this.productFilter);
@@ -383,6 +539,8 @@ export default class AdminPage extends Component {
       this.clearNotice();
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isLoadingLots = false;
     }
   }
 
@@ -411,6 +569,11 @@ export default class AdminPage extends Component {
   }
 
   @action
+  showUserRoles() {
+    this.showResource('userRoles');
+  }
+
+  @action
   async showReports() {
     this.activeView = 'reports';
     await this.loadReport();
@@ -425,6 +588,7 @@ export default class AdminPage extends Component {
         this.request('/ingredients?limit=100'),
         this.request('/products/manage?limit=100'),
         this.request('/roles?limit=100'),
+        this.request('/users?limit=100'),
       ]);
       this.resourceRows = { ...this.resourceRows, [key]: responses[0].data };
       this.lookups = {
@@ -433,6 +597,7 @@ export default class AdminPage extends Component {
         ingredients: responses[2].data,
         products: responses[3].data,
         roles: responses[4].data,
+        users: responses[5].data,
       };
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
@@ -448,10 +613,20 @@ export default class AdminPage extends Component {
     if (!id) {
       if (key === 'lots') data.id_usuario_admin = Number(this.session.user.id_usuario ?? this.session.user.sub);
       if (key === 'users' && !data.password) throw new Error('La contraseña es obligatoria para crear usuarios.');
+      if (key === 'recipes') {
+        const productId = Number(this.recipeProductFilter);
+        if (!Number.isSafeInteger(productId) || productId < 1) {
+          throw new Error('Selecciona el producto para asociar sus ingredientes.');
+        }
+        data.id_producto = productId;
+      }
     }
     const path = id ? `${config.path}/${id}` : config.path;
     await this.request(path, { method: id ? 'PATCH' : 'POST', body: data });
     await this.loadResourceData(key);
+    if (['categories', 'ingredients', 'lots', 'recipes'].includes(key)) {
+      notifyCatalogUpdated();
+    }
     this.showNotice('Cambios guardados correctamente.');
   }
 
@@ -460,6 +635,9 @@ export default class AdminPage extends Component {
     const config = resourceConfigs.find((item) => item.key === key);
     await this.request(`${config.path}/${id}`, { method: 'DELETE' });
     await this.loadResourceData(key);
+    if (['categories', 'ingredients', 'lots', 'recipes'].includes(key)) {
+      notifyCatalogUpdated();
+    }
     this.showNotice('Registro eliminado.');
   }
 
@@ -499,6 +677,8 @@ export default class AdminPage extends Component {
       this.showNotice(`Estado del pedido #${order.id_pedido} actualizado.`);
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isSavingSupplierOrder = false;
     }
   }
 
@@ -507,6 +687,8 @@ export default class AdminPage extends Component {
       this.lowStock = (await this.request('/inventory/low-stock')).data;
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isReceivingSupplierOrder = false;
     }
   }
 
@@ -530,7 +712,11 @@ export default class AdminPage extends Component {
       const supplier = this.orderSuppliers[0];
       this.supplierOrderId = String(supplier.id_proveedor);
       this.supplierOrderQuantity = String(supplier.cantidad_por_pedido);
-      this.pendingOrder = { ingredientId: ingredient.id_ingrediente, ingredientName: ingredient.nombre };
+      this.pendingOrder = {
+        ingredientId: ingredient.id_ingrediente,
+        ingredientName: ingredient.nombre,
+        ingredientUnit: ingredient.unidad_medida,
+      };
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
     }
@@ -551,6 +737,7 @@ export default class AdminPage extends Component {
   @action
   async saveSupplierOrder(event) {
     event.preventDefault();
+    this.isSavingSupplierOrder = true;
     try {
       await this.request('/supplier-orders', {
         method: 'POST',
@@ -591,6 +778,7 @@ export default class AdminPage extends Component {
   @action
   async receiveSupplierOrder(event) {
     event.preventDefault();
+    this.isReceivingSupplierOrder = true;
     try {
       await this.request(`/supplier-orders/${this.selectedSupplierOrder.id_solicitud}/receive`, {
         method: 'POST',
@@ -598,6 +786,7 @@ export default class AdminPage extends Component {
       });
       this.receivingSupplierOrder = false;
       await Promise.all([this.loadSupplierOrders(), this.loadLowStock(), this.loadLots()]);
+      notifyCatalogUpdated();
       this.showNotice('Recepción registrada y lote agregado al inventario.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
@@ -636,6 +825,8 @@ export default class AdminPage extends Component {
 
   @action
   editProduct(product) {
+    this.clearProductImagePreview();
+    this.productImageFile = null;
     this.editingProductId = product.id_producto;
     this.productName = product.nombre;
     this.productPrice = String(product.precio_venta_actual);
@@ -653,6 +844,7 @@ export default class AdminPage extends Component {
     event.preventDefault();
     this.isSaving = true;
     this.clearNotice();
+    const productImageFile = this.productImageFile;
     const payload = {
       nombre: this.productName.trim(),
       precio_venta_actual: Number(this.productPrice),
@@ -669,19 +861,40 @@ export default class AdminPage extends Component {
       const path = this.editingProductId
         ? `/products/manage/${this.editingProductId}`
         : '/products/manage';
-      await this.request(path, {
+      const result = await this.request(path, {
         method: this.editingProductId ? 'PATCH' : 'POST',
         body: payload,
       });
+      if (productImageFile) {
+        const productId = this.editingProductId ?? result?.data?.id_producto;
+        if (!Number.isSafeInteger(productId)) {
+          throw new Error('No se pudo identificar el producto para guardar su imagen.');
+        }
+        this.editingProductId = productId;
+        await this.uploadProductImage(productId, productImageFile);
+      }
       this.resetProductForm();
       this.productFormOpen = false;
       await this.loadProductData();
+      notifyCatalogUpdated();
       this.showNotice('Producto guardado.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
     } finally {
       this.isSaving = false;
     }
+  }
+
+  async uploadProductImage(productId, file) {
+    const headers = { 'Content-Type': file.type };
+    if (this.session?.token) headers.Authorization = `Bearer ${this.session.token}`;
+    const response = await fetch(`${apiBaseUrl}/products/manage/${productId}/image`, {
+      method: 'POST',
+      headers,
+      body: file,
+    });
+    const result = await parseResponse(response);
+    this.productImageUrl = result.data.imagen_url;
   }
 
   @action
@@ -693,6 +906,7 @@ export default class AdminPage extends Component {
         body: { disponible: false },
       });
       await this.loadProductData();
+      notifyCatalogUpdated();
       this.showNotice('Producto retirado del menú.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
@@ -705,6 +919,7 @@ export default class AdminPage extends Component {
     try {
       await this.request(`/ingredient-lots/${lot.id_lote}`, { method: 'DELETE' });
       await this.loadLots();
+      notifyCatalogUpdated();
       this.showNotice('Lote eliminado.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
@@ -724,12 +939,26 @@ export default class AdminPage extends Component {
   }
 
   @action
+  filterRecipesByProduct(event) {
+    this.recipeProductFilter = event.target.value;
+  }
+
+  @action
+  async clearInventoryFilters() {
+    this.ingredientFilter = '';
+    this.productFilter = '';
+    await this.loadLots();
+  }
+
+  @action
   cancelProductForm() {
     this.resetProductForm();
     this.productFormOpen = false;
   }
 
   resetProductForm() {
+    this.clearProductImagePreview();
+    this.productImageFile = null;
     this.editingProductId = null;
     this.productName = '';
     this.productPrice = '';
@@ -765,6 +994,7 @@ export default class AdminPage extends Component {
     this.noticeIsError = false;
   }
 
+  @action
   formatCurrency(value) {
     return new Intl.NumberFormat('es-CO', {
       style: 'currency',
@@ -773,16 +1003,24 @@ export default class AdminPage extends Component {
     }).format(Number(value) || 0);
   }
 
+  @action
   formatDate(value) {
     if (!value) return '—';
     const date = new Date(value);
     return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleDateString('es-CO');
   }
 
+  @action
   ingredientName(id) {
     return this.ingredients.find((ingredient) => ingredient.id_ingrediente === id)?.nombre ?? id;
   }
 
+  @action
+  ingredientUnit(id) {
+    return this.ingredients.find((ingredient) => ingredient.id_ingrediente === id)?.unidad_medida ?? '';
+  }
+
+  @action
   categoryName(id) {
     return this.categories.find((category) => category.id_categoria === id)?.nombre_categoria ?? id;
   }
@@ -809,6 +1047,7 @@ export default class AdminPage extends Component {
           <button type="button" class={{if this.isSuppliersView "is-current"}} {{on "click" (fn this.showResource "suppliers")}}>Proveedores</button>
           <button type="button" class={{if this.isRecipesView "is-current"}} {{on "click" (fn this.showResource "recipes")}}>Recetas</button>
           <button type="button" class={{if this.isUsersView "is-current"}} {{on "click" (fn this.showResource "users")}}>Usuarios</button>
+          <button type="button" class={{if this.isUserRolesView "is-current"}} {{on "click" this.showUserRoles}}>Roles asignados</button>
           <button type="button" class={{if this.isReportsView "is-current"}} {{on "click" this.showReports}}>Reportes</button>
           <LinkTo @route="index">Volver a la tienda</LinkTo>
         </aside>
@@ -828,8 +1067,13 @@ export default class AdminPage extends Component {
                 <h2>{{if this.editingProductId "Editar producto" "Nuevo producto"}}</h2>
                 <div class="ember-admin-fields">
                   <label class="admin-field admin-field-wide">Imagen (URL)
-                    <input type="url" value={{this.productImageUrl}} placeholder="https://..." {{on "input" (fn this.updateProductField "productImageUrl")}}>
+                    <input type="text" inputmode="url" value={{this.productImageUrl}} placeholder="https://..." {{on "input" (fn this.updateProductField "productImageUrl")}}>
                   </label>
+                  <label class="admin-field admin-field-wide">Adjuntar imagen desde este dispositivo (JPG, PNG o WebP; máximo 5 MB)
+                    <input type="file" accept="image/jpeg,image/png,image/webp" {{on "change" this.updateProductImage}}>
+                  </label>
+                  {{#if this.productImageFile}}<p class="admin-image-selection" role="status">Imagen seleccionada: {{this.productImageFile.name}} <button type="button" class="admin-quiet-button" {{on "click" this.clearProductImageFile}}>Quitar selección</button></p>{{/if}}
+                  {{#if this.imagePreviewUrl}}<img class="admin-product-preview" src={{this.imagePreviewUrl}} alt="Vista previa de imagen del producto">{{/if}}
                   <label class="admin-field">Nombre
                     <input type="text" value={{this.productName}} maxlength="120" required {{on "input" (fn this.updateProductField "productName")}}>
                   </label>
@@ -867,7 +1111,7 @@ export default class AdminPage extends Component {
                   <tbody>
                     {{#each this.products as |product|}}
                       <tr>
-                        <td><span class="admin-product-name">{{product.nombre}}</span>{{#if product.imagen_url}}<img class="admin-product-thumb" src={{product.imagen_url}} alt="" loading="lazy">{{/if}}</td>
+                        <td><span class="admin-product-name">{{product.nombre}}</span>{{#if product.imagen_url}}<img class="admin-product-thumb" src={{this.resolveProductImageUrl product.imagen_url}} alt="" loading="lazy">{{/if}}</td>
                         <td>{{this.categoryName product.id_categoria}}</td>
                         <td>{{this.formatCurrency product.precio_venta_actual}}</td>
                         <td>{{product.etiqueta}} · {{if product.duracion_etiqueta_dias product.duracion_etiqueta_dias "—"}} días</td>
@@ -882,37 +1126,208 @@ export default class AdminPage extends Component {
               </div>
             {{/if}}
           {{else if this.isInventoryView}}
-            <div class="ember-admin-heading"><div><p class="admin-kicker">Existencias y vencimientos</p><h1>Inventario</h1></div><button type="button" class="admin-quiet-button" {{on "click" this.loadInventory}}>Actualizar</button></div>
-            <section class="ember-admin-subsection"><h2>Ingredientes bajo mínimo</h2><div class="ember-admin-table-wrap"><table class="ember-admin-table"><thead><tr><th>Ingrediente</th><th>Stock actual</th><th>Mínimo</th><th>Unidad</th><th>Acción</th></tr></thead><tbody>{{#each this.lowStock as |item|}}<tr><td>{{item.nombre}}</td><td>{{item.stock_actual}}</td><td>{{item.stock_minimo}}</td><td>{{item.unidad_medida}}</td><td><button type="button" class="admin-row-actions" {{on "click" (fn this.startSupplierOrder item)}}>Solicitar compra</button></td></tr>{{else}}<tr><td colspan="5" class="admin-empty">No hay ingredientes por debajo del mínimo.</td></tr>{{/each}}</tbody></table></div></section>
-            {{#if this.pendingOrder.ingredientId}}<form class="ember-admin-form inline-order-form" {{on "submit" this.saveSupplierOrder}}><h2>Solicitar {{this.pendingOrder.ingredientName}}</h2><label class="admin-field">Proveedor<select required {{on "change" this.updateSupplierOrder}}>{{#each this.supplierOrderOptions as |supplier|}}<option value={{supplier.id_proveedor}} selected={{supplier.selected}}>{{supplier.nombre}} · {{supplier.telefono}}</option>{{/each}}</select></label><label class="admin-field">Cantidad solicitada<input type="number" min="0.001" step="0.001" value={{this.supplierOrderQuantity}} required {{on "input" this.updateSupplierQuantity}}></label><div class="admin-form-actions"><button class="admin-primary-button" type="submit">Registrar solicitud</button><button type="button" class="admin-quiet-button" {{on "click" this.cancelSupplierOrder}}>Cancelar</button></div></form>{{/if}}
-            <section class="ember-admin-subsection"><h2>Solicitudes a proveedores</h2><div class="ember-admin-table-wrap"><table class="ember-admin-table"><thead><tr><th>Fecha</th><th>Ingrediente</th><th>Proveedor</th><th>Cantidad</th><th>Estado</th><th>Acción</th></tr></thead><tbody>{{#each this.supplierOrderRows as |order|}}<tr><td>{{this.formatDate order.fecha_solicitud}}</td><td>{{order.ingrediente.nombre}}</td><td>{{order.proveedor.nombre}}</td><td>{{order.cantidad}} {{order.ingrediente.unidad_medida}}</td><td>{{order.estado}}</td><td>{{#if order.isPending}}<button type="button" class="admin-row-actions" {{on "click" (fn this.openReceiving order)}}>Registrar recepción</button>{{else}}—{{/if}}</td></tr>{{else}}<tr><td colspan="6" class="admin-empty">No hay solicitudes.</td></tr>{{/each}}</tbody></table></div></section>
-            {{#if this.receivingSupplierOrder}}<form class="ember-admin-form inline-order-form" {{on "submit" this.receiveSupplierOrder}}><h2>Registrar recepción</h2><p>{{this.selectedSupplierOrder.cantidad}} {{this.selectedSupplierOrder.ingrediente.unidad_medida}} de {{this.selectedSupplierOrder.ingrediente.nombre}}</p><label class="admin-field">Código del lote<input type="text" maxlength="80" value={{this.receivingLotCode}} required {{on "input" this.updateReceivedLotCode}}></label><label class="admin-field">Fecha de vencimiento<input type="date" min={{this.receivingExpiration}} value={{this.receivingExpiration}} required {{on "change" this.updateReceivedExpiration}}></label><div class="admin-form-actions"><button class="admin-primary-button" type="submit">Confirmar recepción</button><button type="button" class="admin-quiet-button" {{on "click" this.cancelReceiving}}>Cancelar</button></div></form>{{/if}}
-            <div class="ember-admin-filters">
-              <label class="admin-field">Filtrar por ingrediente
-                <select {{on "change" this.filterIngredient}}><option value="">Todos los ingredientes</option>{{#each this.ingredientFilterOptions as |ingredient|}}<option value={{ingredient.id_ingrediente}} selected={{ingredient.selected}}>{{ingredient.nombre}}</option>{{/each}}</select>
-              </label>
-              <label class="admin-field">Filtrar por producto
-                <select {{on "change" this.filterProduct}}><option value="">Todos los productos</option>{{#each this.productFilterOptions as |product|}}<option value={{product.id_producto}} selected={{product.selected}}>{{product.nombre}}</option>{{/each}}</select>
-              </label>
-            </div>
-            {{#if this.isLoading}}
-              <p class="admin-empty">Cargando lotes…</p>
-            {{else}}
-              <div class="ember-admin-table-wrap">
-                <table class="ember-admin-table">
-                  <thead><tr><th>Ingrediente</th><th>Lote</th><th>Disponible</th><th>Vence</th><th>Acciones</th></tr></thead>
-                  <tbody>
-                    {{#each this.lots as |lot|}}
-                      <tr><td>{{this.ingredientName lot.id_ingrediente}}</td><td>{{lot.codigo_lote}}</td><td>{{lot.cantidad_disponible}}</td><td>{{this.formatDate lot.fecha_vencimiento}}</td><td><button type="button" class="admin-row-danger" {{on "click" (fn this.deleteLot lot)}}>Eliminar lote</button></td></tr>
-                    {{else}}
-                      <tr><td colspan="5" class="admin-empty">No hay lotes que coincidan con los filtros.</td></tr>
-                    {{/each}}
-                  </tbody>
-                </table>
+            <div class="ember-admin-heading inventory-heading">
+              <div>
+                <p class="admin-kicker">Existencias y vencimientos</p>
+                <h1>Inventario</h1>
+                <p class="inventory-intro">Controla qué ingredientes necesitan reposición, sigue las compras y revisa las fechas de vencimiento.</p>
               </div>
-            {{/if}}
-            <section class="ember-admin-subsection"><ResourceEditor @config={{this.ingredientResourceConfig}} @rows={{this.ingredientResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData "ingredients"}} /></section>
-            <section class="ember-admin-subsection"><ResourceEditor @config={{this.lotResourceConfig}} @rows={{this.lotResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData "lots"}} /></section>
+              <button type="button" class="admin-quiet-button" disabled={{this.isLoading}} {{on "click" this.loadInventory}}>
+                {{if this.isLoading "Actualizando…" "Actualizar datos"}}
+              </button>
+            </div>
+
+            <section class="inventory-summary" aria-label="Resumen del inventario">
+              <article>
+                <span class="inventory-summary-label">Ingredientes bajo mínimo</span>
+                <strong class="inventory-summary-value">{{this.lowStock.length}}</strong>
+                <p class="inventory-summary-detail">Requieren revisar su reposición.</p>
+              </article>
+              <article>
+                <span class="inventory-summary-label">Solicitudes pendientes</span>
+                <strong class="inventory-summary-value">{{this.pendingSupplierOrderCount}}</strong>
+                <p class="inventory-summary-detail">Esperan que registres su recepción.</p>
+              </article>
+              <article>
+                <span class="inventory-summary-label">Lotes en la lista</span>
+                <strong class="inventory-summary-value">{{this.lots.length}}</strong>
+                <p class="inventory-summary-detail">Usa los filtros para encontrar uno.</p>
+              </article>
+            </section>
+
+            <section class="inventory-section" aria-labelledby="inventory-low-stock-title">
+              <div class="inventory-section-heading">
+                <div>
+                  <h2 id="inventory-low-stock-title">Ingredientes por reponer</h2>
+                  <p class="inventory-section-description">El stock actual suma los lotes vigentes. Solicitar una compra no aumenta las existencias.</p>
+                </div>
+              </div>
+              {{#if this.isLoading}}
+                <p class="inventory-loading" role="status">Cargando niveles de stock…</p>
+              {{else}}
+                <div class="ember-admin-table-wrap">
+                  <table class="ember-admin-table">
+                    <thead><tr><th>Ingrediente</th><th>Stock actual</th><th>Nivel mínimo</th><th>Acción</th></tr></thead>
+                    <tbody>
+                      {{#each this.lowStock as |item|}}
+                        <tr>
+                          <td>{{item.nombre}}</td>
+                          <td><strong class="inventory-stock-critical">{{item.stock_actual}} {{item.unidad_medida}}</strong></td>
+                          <td>{{item.stock_minimo}} {{item.unidad_medida}}</td>
+                          <td><button type="button" class="admin-primary-button inventory-action-button" {{on "click" (fn this.startSupplierOrder item)}}>Solicitar reposición</button></td>
+                        </tr>
+                      {{else}}
+                        <tr><td colspan="4"><p class="inventory-empty">Todo bien: no hay ingredientes por debajo del mínimo.</p></td></tr>
+                      {{/each}}
+                    </tbody>
+                  </table>
+                </div>
+              {{/if}}
+            </section>
+
+            <section class="inventory-section" aria-labelledby="inventory-orders-title">
+              <div class="inventory-section-heading">
+                <div>
+                  <h2 id="inventory-orders-title">Compras a proveedores</h2>
+                  <p class="inventory-section-description">Una solicitud no cambia el stock. Registra la recepción cuando llegue el pedido.</p>
+                </div>
+              </div>
+              {{#if this.pendingOrder.ingredientId}}
+                <form class="ember-admin-form inventory-inline-form" {{on "submit" this.saveSupplierOrder}}>
+                  <div>
+                    <p class="admin-kicker">Nueva solicitud</p>
+                    <h3>Reponer {{this.pendingOrder.ingredientName}}</h3>
+                  </div>
+                  <label class="admin-field">Proveedor
+                    <select required {{on "change" this.updateSupplierOrder}}>
+                      {{#each this.supplierOrderOptions as |supplier|}}
+                        <option value={{supplier.id_proveedor}} selected={{supplier.selected}}>{{supplier.nombre}} · {{supplier.telefono}} · {{supplier.unidad_medida}}</option>
+                      {{/each}}
+                    </select>
+                  </label>
+                  <label class="admin-field">Cantidad solicitada ({{this.supplierOrderUnit}})
+                    <input type="number" min="0.001" step="0.001" value={{this.supplierOrderQuantity}} required {{on "input" this.updateSupplierQuantity}}>
+                  </label>
+                  <div class="admin-form-actions">
+                    <button class="admin-primary-button" type="submit" disabled={{this.isSavingSupplierOrder}}>
+                      {{if this.isSavingSupplierOrder "Guardando…" "Registrar solicitud"}}
+                    </button>
+                    <button type="button" class="admin-quiet-button" disabled={{this.isSavingSupplierOrder}} {{on "click" this.cancelSupplierOrder}}>Cancelar</button>
+                  </div>
+                </form>
+              {{/if}}
+              {{#if this.isLoading}}
+                <p class="inventory-loading" role="status">Cargando solicitudes…</p>
+              {{else}}
+                <div class="ember-admin-table-wrap">
+                  <table class="ember-admin-table">
+                    <thead><tr><th>Fecha</th><th>Ingrediente</th><th>Proveedor</th><th>Cantidad</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <tbody>
+                      {{#each this.supplierOrderRows as |order|}}
+                        <tr>
+                          <td>{{this.formatDate order.fecha_solicitud}}</td>
+                          <td>{{order.ingrediente.nombre}}</td>
+                          <td>{{order.proveedor.nombre}}</td>
+                          <td>{{order.cantidad}} {{order.quantityUnit}}</td>
+                          <td><span class="inventory-status {{if order.isPending 'is-pending' 'is-complete'}}">{{order.estado}}</span></td>
+                          <td>
+                            {{#if order.isPending}}
+                              <button type="button" class="admin-row-actions" {{on "click" (fn this.openReceiving order)}}>Registrar recepción</button>
+                            {{else}}
+                              <span aria-label="Solicitud finalizada">—</span>
+                            {{/if}}
+                          </td>
+                        </tr>
+                      {{else}}
+                        <tr><td colspan="6"><p class="inventory-empty">Aún no hay solicitudes de compra.</p></td></tr>
+                      {{/each}}
+                    </tbody>
+                  </table>
+                </div>
+              {{/if}}
+              {{#if this.receivingSupplierOrder}}
+                <form class="ember-admin-form inventory-inline-form" {{on "submit" this.receiveSupplierOrder}}>
+                  <div>
+                    <p class="admin-kicker">Confirmar entrega</p>
+                    <h3>{{this.selectedSupplierOrder.ingrediente.nombre}} · {{this.selectedSupplierOrder.cantidad}} {{this.selectedSupplierOrder.quantityUnit}}</h3>
+                    <p class="inventory-form-note">Al confirmar, la cantidad se convertirá a {{this.selectedSupplierOrder.ingrediente.unidad_medida}} y se agregará al inventario.</p>
+                  </div>
+                  <label class="admin-field">Código del lote
+                    <input type="text" maxlength="80" value={{this.receivingLotCode}} required {{on "input" this.updateReceivedLotCode}}>
+                  </label>
+                  <label class="admin-field">Fecha de vencimiento
+                    <input type="date" min={{this.receivingExpiration}} value={{this.receivingExpiration}} required {{on "change" this.updateReceivedExpiration}}>
+                  </label>
+                  <div class="admin-form-actions">
+                    <button class="admin-primary-button" type="submit" disabled={{this.isReceivingSupplierOrder}}>
+                      {{if this.isReceivingSupplierOrder "Registrando…" "Confirmar recepción"}}
+                    </button>
+                    <button type="button" class="admin-quiet-button" disabled={{this.isReceivingSupplierOrder}} {{on "click" this.cancelReceiving}}>Cancelar</button>
+                  </div>
+                </form>
+              {{/if}}
+            </section>
+
+            <section class="inventory-section" aria-labelledby="inventory-lots-title">
+              <div class="inventory-section-heading inventory-lots-heading">
+                <div>
+                  <h2 id="inventory-lots-title">Lotes y vencimientos</h2>
+                  <p class="inventory-section-description">Filtra por ingrediente o producto. Los lotes próximos a vencer se marcan para facilitar su revisión.</p>
+                </div>
+                <span class="inventory-result-count" aria-live="polite">{{this.lots.length}} lotes</span>
+              </div>
+              <div class="inventory-filters">
+                <label class="admin-field">Ingrediente
+                  <select {{on "change" this.filterIngredient}}>
+                    <option value="">Todos los ingredientes</option>
+                    {{#each this.ingredientFilterOptions as |ingredient|}}
+                      <option value={{ingredient.id_ingrediente}} selected={{ingredient.selected}}>{{ingredient.nombre}}</option>
+                    {{/each}}
+                  </select>
+                </label>
+                <label class="admin-field">Producto
+                  <select {{on "change" this.filterProduct}}>
+                    <option value="">Todos los productos</option>
+                    {{#each this.productFilterOptions as |product|}}
+                      <option value={{product.id_producto}} selected={{product.selected}}>{{product.nombre}}</option>
+                    {{/each}}
+                  </select>
+                </label>
+                <button type="button" class="admin-quiet-button inventory-clear-filters" disabled={{not this.hasInventoryFilters}} {{on "click" this.clearInventoryFilters}}>Limpiar filtros</button>
+              </div>
+              {{#if this.isLoadingLots}}
+                <p class="inventory-loading" role="status">Buscando lotes…</p>
+              {{else}}
+                <div class="ember-admin-table-wrap">
+                  <table class="ember-admin-table">
+                    <thead><tr><th>Ingrediente</th><th>Código de lote</th><th>Disponible</th><th>Vencimiento</th><th>Acciones</th></tr></thead>
+                    <tbody>
+                      {{#each this.inventoryLotRows key="id_lote" as |lot|}}
+                        <tr>
+                          <td>{{this.ingredientName lot.id_ingrediente}}</td>
+                          <td>{{lot.codigo_lote}}</td>
+                          <td>{{lot.cantidad_disponible}} {{this.ingredientUnit lot.id_ingrediente}}</td>
+                          <td>
+                            {{this.formatDate lot.fecha_vencimiento}}
+                            <span class="inventory-status {{lot.className}}">{{lot.label}}</span>
+                          </td>
+                          <td><button type="button" class="admin-row-danger" {{on "click" (fn this.deleteLot lot)}}>Eliminar lote</button></td>
+                        </tr>
+                      {{else}}
+                        <tr><td colspan="5"><p class="inventory-empty">No hay lotes para estos filtros.</p></td></tr>
+                      {{/each}}
+                    </tbody>
+                  </table>
+                </div>
+              {{/if}}
+            </section>
+
+            <details class="inventory-management">
+              <summary>Administrar ingredientes y lotes</summary>
+              <p class="inventory-management-description">Usa estos formularios para agregar o editar ingredientes y registrar lotes manualmente.</p>
+              <section class="ember-admin-subsection"><ResourceEditor @config={{this.ingredientResourceConfig}} @rows={{this.ingredientResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData "ingredients"}} /></section>
+              <section class="ember-admin-subsection"><ResourceEditor @config={{this.lotResourceConfig}} @rows={{this.lotResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData "lots"}} /></section>
+            </details>
           {{else if this.isOrdersView}}
             <div class="ember-admin-heading"><div><p class="admin-kicker">Seguimiento</p><h1>Pedidos</h1></div><button type="button" class="admin-quiet-button" {{on "click" this.loadOrders}}>Actualizar</button></div>
             {{#if this.isLoading}}<p class="admin-empty">Cargando pedidos…</p>{{else}}
@@ -925,7 +1340,28 @@ export default class AdminPage extends Component {
             <form class="ember-admin-filters" {{on "submit" this.loadReport}}><label class="admin-field">Desde<input type="date" value={{this.reportSince}} {{on "change" (fn this.updateReportDate "reportSince")}}></label><label class="admin-field">Hasta<input type="date" value={{this.reportUntil}} {{on "change" (fn this.updateReportDate "reportUntil")}}></label><button type="submit" class="admin-primary-button">Consultar</button></form>
             {{#if this.reportSummary}}<div class="ember-report-summary"><article><span>Ventas del período</span><strong>{{this.formatCurrency this.reportSummary.total_ventas}}</strong></article><article><span>Pedidos del período</span><strong>{{this.reportSummary.cantidad_pedidos}}</strong></article></div>{{/if}}
           {{else}}
-            <ResourceEditor @config={{this.activeResourceConfig}} @rows={{this.activeResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData this.activeView}} />
+            {{#if this.isRecipesView}}
+              <div class="ember-admin-filters">
+                <label class="admin-field">Filtrar recetas por producto
+                  <select
+                    value={{this.recipeProductFilter}}
+                    {{on "change" this.filterRecipesByProduct}}
+                  >
+                    <option value="">Selecciona un producto…</option>
+                    {{#each this.recipeProductOptions as |product|}}
+                      <option value={{product.id_producto}} selected={{product.selected}}>{{product.nombre}}</option>
+                    {{/each}}
+                  </select>
+                </label>
+              </div>
+              {{#if this.recipeProductFilter}}
+                <ResourceEditor @config={{this.activeResourceConfig}} @rows={{this.activeResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData this.activeView}} />
+              {{else}}
+                <p class="admin-empty" role="status">Selecciona un producto para ver o añadir los ingredientes de su receta.</p>
+              {{/if}}
+            {{else}}
+              <ResourceEditor @config={{this.activeResourceConfig}} @rows={{this.activeResourceRows}} @lookups={{this.lookups}} @onSave={{this.saveResource}} @onDelete={{this.deleteResource}} @onReload={{fn this.loadResourceData this.activeView}} />
+            {{/if}}
           {{/if}}
         </section>
       </div>

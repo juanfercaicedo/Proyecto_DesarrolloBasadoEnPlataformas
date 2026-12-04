@@ -77,6 +77,16 @@ try {
     },
     update: {},
   });
+  await prisma.usuarioRol.createMany({
+    data: (await prisma.usuario.findMany({
+      select: { id_usuario: true, id_rol: true },
+    })).map(({ id_usuario, id_rol }) => ({
+      id_usuario,
+      id_rol,
+      es_principal: true,
+    })),
+    skipDuplicates: true,
+  });
 
   for (const [delegate, descriptions] of [
     [prisma.tipoPedido, ["Para Llevar", "A Domicilio", "En Local"]],
@@ -89,7 +99,12 @@ try {
     }
   }
 
-  for (const nombre_categoria of ["Hamburguesas", "Bebidas"]) {
+  for (const nombre_categoria of [
+    "Hamburguesas",
+    "Acompañamientos",
+    "Bebidas",
+    "Postres",
+  ]) {
     await prisma.categoriaProducto.upsert({
       where: { nombre_categoria },
       create: { nombre_categoria },

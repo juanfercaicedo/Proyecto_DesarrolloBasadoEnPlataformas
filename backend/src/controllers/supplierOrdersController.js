@@ -1,6 +1,10 @@
 import { AppError } from "../errors/AppError.js";
 import { prisma } from "../database/prisma.js";
 import { parsePagination } from "../services/resourceService.js";
+import {
+  areCompatibleMeasurementUnits,
+  convertMeasurementQuantity,
+} from "../services/measurementUnitService.js";
 
 function getAdminId(request) {
   const id = request.adminUser?.sub;
@@ -48,6 +52,23 @@ function parseExpiryDate(value) {
   return date;
 }
 
+export function convertSupplierOrderQuantity(supplierRequest) {
+  const receivedUnit =
+    supplierRequest.unidad_medida ??
+    supplierRequest.proveedor.unidad_medida ??
+    supplierRequest.ingrediente.unidad_medida;
+  const inventoryUnit = supplierRequest.ingrediente.unidad_medida;
+  return {
+    receivedUnit,
+    inventoryUnit,
+    inventoryQuantity: convertMeasurementQuantity(
+      Number(supplierRequest.cantidad),
+      receivedUnit,
+      inventoryUnit,
+    ),
+  };
+}
+
 export const supplierOrdersController = {
   list: async (request, response, next) => {
     try {
@@ -57,7 +78,7 @@ export const supplierOrdersController = {
           skip,
           take,
           include: {
-            proveedor: { select: { nombre: true, telefono: true } },
+            proveedor: { select: { nombre: true, telefono: true, unidad_medida: true } },
             ingrediente: { select: { nombre: true, unidad_medida: true } },
           },
           orderBy: { fecha_solicitud: "desc" },
@@ -79,8 +100,24 @@ export const supplierOrdersController = {
       const supplierId = parseId(request.body?.id_proveedor, "id_proveedor");
       const supplier = await prisma.proveedor.findUnique({
         where: { id_proveedor: supplierId },
+        include: {
+          ingrediente: { select: { nombre: true, unidad_medida: true } },
+        },
       });
       if (!supplier) throw new AppError(404, "No se encontró el proveedor.");
+      const measurementUnit =
+        supplier.unidad_medida ?? supplier.ingrediente.unidad_medida;
+      if (
+        !areCompatibleMeasurementUnits(
+          measurementUnit,
+          supplier.ingrediente.unidad_medida,
+        )
+      ) {
+        throw new AppError(
+          409,
+          "La unidad de compra no es compatible con la unidad del ingrediente.",
+        );
+      }
 
       const pendingRequest = await prisma.solicitudProveedor.findFirst({
         where: {
@@ -99,9 +136,10 @@ export const supplierOrdersController = {
           id_ingrediente: supplier.id_ingrediente,
           id_usuario_admin: adminId,
           cantidad: quantity,
+          unidad_medida: measurementUnit,
         },
         include: {
-          proveedor: { select: { nombre: true, telefono: true } },
+          proveedor: { select: { nombre: true, telefono: true, unidad_medida: true } },
           ingrediente: { select: { nombre: true, unidad_medida: true } },
         },
       });
@@ -125,11 +163,20 @@ export const supplierOrdersController = {
       const received = await prisma.$transaction(async (transaction) => {
         const supplierRequest = await transaction.solicitudProveedor.findUnique({
           where: { id_solicitud: requestId },
+          include: {
+            proveedor: { select: { unidad_medida: true } },
+            ingrediente: { select: { unidad_medida: true } },
+          },
         });
         if (!supplierRequest) throw new AppError(404, "No se encontró la solicitud.");
         if (supplierRequest.estado !== "Pendiente") {
           throw new AppError(409, "Esta solicitud ya fue recibida o no está pendiente.");
         }
+        const {
+          receivedUnit,
+          inventoryUnit,
+          inventoryQuantity,
+        } = convertSupplierOrderQuantity(supplierRequest);
 
         const lot = await transaction.loteIngrediente.create({
           data: {
@@ -138,19 +185,26 @@ export const supplierOrdersController = {
             codigo_lote: lotCode,
             fecha_ingreso: new Date(),
             fecha_vencimiento: expirationDate,
-            cantidad_inicial: supplierRequest.cantidad,
-            cantidad_disponible: supplierRequest.cantidad,
+            cantidad_inicial: inventoryQuantity,
+            cantidad_disponible: inventoryQuantity,
           },
         });
         const updatedRequest = await transaction.solicitudProveedor.update({
           where: { id_solicitud: requestId },
           data: { estado: "Recibido", fecha_recepcion: new Date() },
           include: {
-            proveedor: { select: { nombre: true, telefono: true } },
+            proveedor: { select: { nombre: true, telefono: true, unidad_medida: true } },
             ingrediente: { select: { nombre: true, unidad_medida: true } },
           },
         });
-        return { solicitud: updatedRequest, lote };
+        return {
+          solicitud: updatedRequest,
+          lote,
+          cantidad_recibida: supplierRequest.cantidad,
+          unidad_medida_recibida: receivedUnit,
+          cantidad_inventario: inventoryQuantity,
+          unidad_medida_inventario: inventoryUnit,
+        };
       });
       response.json({ data: received });
     } catch (error) {

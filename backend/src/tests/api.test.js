@@ -13,20 +13,26 @@ const [
   { calculateCurrentStock },
   { consumeIngredientStock, createOrder },
   { toPublicProduct },
+  { detectProductImageMime, getProductImage, saveProductImage, MAX_PRODUCT_IMAGE_SIZE },
   { AppError },
   { errorHandler },
   { createAdminSession, verifyAdminSession },
   { createCustomerSession, verifyCustomerSession },
+  { areCompatibleMeasurementUnits, convertMeasurementQuantity },
+  { convertSupplierOrderQuantity },
 ] = await Promise.all([
   import("../services/resourceService.js"),
   import("../controllers/ingredientLotsController.js"),
   import("../controllers/inventoryController.js"),
   import("../services/orderService.js"),
   import("../services/productService.js"),
+  import("../services/productImageService.js"),
   import("../errors/AppError.js"),
   import("../middlewares/errorHandler.js"),
   import("../services/adminSessionService.js"),
   import("../services/customerSessionService.js"),
+  import("../services/measurementUnitService.js"),
+  import("../controllers/supplierOrdersController.js"),
 ]);
 const server = createServer(createApp());
 server.listen(0, "127.0.0.1");
@@ -77,8 +83,9 @@ test("rechaza orígenes web que no estén configurados", async () => {
 });
 
 test("registra las entidades administrativas y las relaciones Prisma del pedido", () => {
-  assert.equal(Object.keys(models).length, 17);
-  assert.equal(Prisma.dmmf.datamodel.models.length, 20);
+  assert.equal(Object.keys(models).length, 18);
+  assert.equal(Prisma.dmmf.datamodel.models.length, 22);
+  assert.equal(models.UsuarioRol.fields.join(","), "id_usuario,id_rol");
   const pedido = Prisma.dmmf.datamodel.models.find((model) => model.name === "Pedido");
   const relations = pedido.fields.filter((field) => field.kind === "object").map((field) => field.name);
   assert.deepEqual(relations, ["cliente", "cuentaCliente", "tipo", "estado", "detalles", "pago", "factura", "ordenSalida"]);
@@ -92,6 +99,37 @@ test("protege recursos administrativos si falta la clave", async () => {
 
   assert.equal(response.status, 503);
   assert.match(body.error, /ADMIN_API_KEY/);
+});
+
+test("limita y valida las cargas de imágenes administrativas", async () => {
+  const previousKey = process.env.ADMIN_API_KEY;
+  process.env.ADMIN_API_KEY = "test-image-upload-key";
+  try {
+    const invalidImage = await fetch(`${baseUrl}/api/products/manage/1/image`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/png",
+        "x-admin-key": process.env.ADMIN_API_KEY,
+      },
+      body: Buffer.from("not an image"),
+    });
+    assert.equal(invalidImage.status, 400);
+    assert.match((await invalidImage.json()).error, /JPG, PNG o WebP/);
+
+    const oversizedImage = await fetch(`${baseUrl}/api/products/manage/1/image`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/png",
+        "x-admin-key": process.env.ADMIN_API_KEY,
+      },
+      body: Buffer.alloc(MAX_PRODUCT_IMAGE_SIZE + 1),
+    });
+    assert.equal(oversizedImage.status, 413);
+    assert.match((await oversizedImage.json()).error, /5 MB/);
+  } finally {
+    if (previousKey === undefined) delete process.env.ADMIN_API_KEY;
+    else process.env.ADMIN_API_KEY = previousKey;
+  }
 });
 
 test("acepta sesiones individuales firmadas para consultar la sesión administrativa", async () => {
@@ -121,6 +159,11 @@ test("rechaza sesiones administrativas vencidas o alteradas", () => {
     correo: "ana@example.com",
   }, "test-admin-session-secret", 1_000);
 
+  assert.equal(token.split(".").length, 3);
+  assert.deepEqual(
+    JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")),
+    { alg: "HS256", typ: "JWT" },
+  );
   assert.equal(verifyAdminSession(token, "test-admin-session-secret", 1_000 + 8 * 60 * 60 * 1000), null);
   assert.equal(verifyAdminSession(`${token}x`, "test-admin-session-secret", 2_000), null);
 });
@@ -135,6 +178,7 @@ test("firma y valida sesiones temporales de clientes", () => {
   };
   const { token } = createCustomerSession(account, "test-customer-session-secret", 1_000);
 
+  assert.equal(token.split(".").length, 3);
   assert.equal(
     verifyCustomerSession(token, "test-customer-session-secret", 1_001).email,
     "ana@example.com",
@@ -253,6 +297,51 @@ test("rechaza el alta de usuarios sin contraseña", async () => {
   delete process.env.ADMIN_API_KEY;
 });
 
+test("asigna el rol principal a USUARIO_ROL al crear un usuario", async () => {
+  const service = createResourceService({
+    delegate: { create: async ({ data }) => data },
+    idField: "id_usuario",
+    fields: ["id_rol", "nombres", "apellidos", "correo", "telefono", "contrasena_hash"],
+    name: "Usuario",
+  });
+
+  const created = await service.create({
+    id_rol: 3,
+    nombres: "Ana",
+    apellidos: "Pérez",
+    correo: "ana@example.com",
+    password: "una-clave-segura",
+  });
+
+  assert.deepEqual(created.rolesUsuario, {
+    create: {
+      rol: { connect: { id_rol: 3 } },
+      es_principal: true,
+    },
+  });
+  assert.notEqual(created.contrasena_hash, "una-clave-segura");
+});
+
+test("al cambiar el rol principal conserva las asignaciones secundarias", async () => {
+  const service = createResourceService({
+    delegate: { update: async ({ data }) => data },
+    idField: "id_usuario",
+    fields: ["id_rol"],
+    name: "Usuario",
+  });
+
+  const updated = await service.update(7, { id_rol: 4 });
+
+  assert.deepEqual(updated.rolesUsuario, {
+    deleteMany: { es_principal: true },
+    upsert: {
+      where: { id_usuario_id_rol: { id_usuario: 7, id_rol: 4 } },
+      create: { rol: { connect: { id_rol: 4 } }, es_principal: true },
+      update: { es_principal: true },
+    },
+  });
+});
+
 test("exige dirección para delivery antes de conectar a la base de datos", async () => {
   const response = await fetch(`${baseUrl}/api/orders`, {
     method: "POST",
@@ -353,13 +442,14 @@ test("valida teléfono y cantidad habitual de proveedores", async () => {
   const supplierService = createResourceService({
     delegate: { create: async ({ data }) => data },
     idField: "id_proveedor",
-    fields: ["nombre", "telefono", "id_ingrediente", "cantidad_por_pedido"],
+    fields: ["nombre", "telefono", "id_ingrediente", "unidad_medida", "cantidad_por_pedido"],
     name: "Proveedor",
   });
   const supplier = {
     nombre: "Proveedor central",
     telefono: "+57 300 123 4567",
     id_ingrediente: 1,
+    unidad_medida: "KG",
     cantidad_por_pedido: "2.500",
   };
 
@@ -367,7 +457,46 @@ test("valida teléfono y cantidad habitual de proveedores", async () => {
     supplierService.create({ ...supplier, telefono: "123" }),
     { statusCode: 400 },
   );
+  await assert.rejects(
+    supplierService.create({ ...supplier, telefono: "abc 123 4567" }),
+    { statusCode: 400 },
+  );
+  await assert.rejects(
+    supplierService.create({ ...supplier, telefono: "1234567+8" }),
+    { statusCode: 400 },
+  );
+  await assert.rejects(
+    supplierService.create({ ...supplier, unidad_medida: "galón" }),
+    { statusCode: 400 },
+  );
   assert.deepEqual(await supplierService.create(supplier), supplier);
+});
+
+test("convierte unidades de la misma familia y rechaza unidades incompatibles", () => {
+  assert.equal(convertMeasurementQuantity(1, "oz", "g"), "28.350");
+  assert.equal(convertMeasurementQuantity(2.5, "L", "mL"), "2500.000");
+  assert.equal(convertMeasurementQuantity(3, "Unidad", "unidad"), "3.000");
+  assert.equal(areCompatibleMeasurementUnits("KG", "g"), true);
+  assert.equal(areCompatibleMeasurementUnits("g", "mL"), false);
+  assert.throws(
+    () => convertMeasurementQuantity(1, "oz", "fl oz"),
+    { statusCode: 400 },
+  );
+});
+
+test("registra una recepción en la unidad del ingrediente usando la unidad guardada en la solicitud", () => {
+  const receipt = convertSupplierOrderQuantity({
+    cantidad: "2.000",
+    unidad_medida: "oz",
+    proveedor: { unidad_medida: "lb" },
+    ingrediente: { unidad_medida: "g" },
+  });
+
+  assert.deepEqual(receipt, {
+    receivedUnit: "oz",
+    inventoryUnit: "g",
+    inventoryQuantity: "56.699",
+  });
 });
 
 test("no incluye en el stock utilizable los lotes vencidos", () => {
@@ -490,6 +619,10 @@ test("permite crear productos con contenido para el catálogo público", async (
     productService.create({ ...payload, imagen_url: "javascript:alert(1)" }),
     { statusCode: 400 },
   );
+  assert.equal(
+    (await productService.create({ ...payload, imagen_url: "/api/products/12/image" })).imagen_url,
+    "/api/products/12/image",
+  );
   await assert.rejects(
     productService.create({ ...payload, clase_etiqueta: "unknown" }),
     { statusCode: 400 },
@@ -500,9 +633,68 @@ test("permite crear productos con contenido para el catálogo público", async (
   );
 });
 
+test("valida formatos y tamaño de imágenes de producto", () => {
+  assert.equal(
+    detectProductImageMime(Buffer.from([0xff, 0xd8, 0xff, 0x00])),
+    "image/jpeg",
+  );
+  assert.equal(
+    detectProductImageMime(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+    "image/png",
+  );
+  assert.equal(
+    detectProductImageMime(Buffer.from("RIFF0000WEBP")),
+    "image/webp",
+  );
+  assert.throws(() => detectProductImageMime(Buffer.from("not-an-image")), { statusCode: 400 });
+  assert.throws(
+    () => detectProductImageMime(Buffer.alloc(MAX_PRODUCT_IMAGE_SIZE + 1)),
+    { statusCode: 413 },
+  );
+});
+
+test("guarda una imagen binaria asociada al producto en PostgreSQL", async () => {
+  const stored = new Map();
+  const updatedProducts = [];
+  const database = {
+    producto: {
+      findUnique: async () => ({ id_producto: 12 }),
+    },
+    productoImagen: {
+      findUnique: async () => stored.get(12),
+    },
+    $transaction: async (callback) => callback({
+      productoImagen: {
+        upsert: async ({ create, update }) => {
+          const image = stored.has(12) ? update : create;
+          stored.set(12, image);
+          return image;
+        },
+      },
+      producto: {
+        update: async ({ data }) => {
+          updatedProducts.push(data);
+          return data;
+        },
+      },
+    }),
+  };
+  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const result = await saveProductImage(12, bytes, database);
+  const storedImage = await getProductImage(12, database);
+
+  assert.deepEqual(result, { imagen_url: "/api/products/12/image" });
+  assert.equal(stored.get(12).contenido, bytes);
+  assert.equal(stored.get(12).tipo_mime, "image/png");
+  assert.equal(updatedProducts[0].imagen_url, result.imagen_url);
+  assert.equal(storedImage.tipo_mime, "image/png");
+});
+
 test("completa los productos nuevos con una presentación pública predeterminada", () => {
   const product = toPublicProduct({
     id_producto: 9,
+    id_categoria: 3,
     nombre: "La Nueva",
     precio_venta_actual: "14.50",
     descripcion: null,
@@ -514,6 +706,7 @@ test("completa los productos nuevos con una presentación pública predeterminad
   });
 
   assert.equal(product.name, "La Nueva");
+  assert.equal(product.categoryId, 3);
   assert.equal(product.price, 1450);
   assert.equal(product.category, "Hamburguesas");
   assert.equal(product.badge, "Nuevo");

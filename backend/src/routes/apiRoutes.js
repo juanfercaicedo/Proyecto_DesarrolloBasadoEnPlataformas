@@ -1,3 +1,4 @@
+import express from "express";
 import { Router } from "express";
 import { ingredientsController } from "../controllers/ingredientsController.js";
 import { ingredientLotsController } from "../controllers/ingredientLotsController.js";
@@ -9,6 +10,7 @@ import { inventoryController } from "../controllers/inventoryController.js";
 import { paymentsController } from "../controllers/paymentsController.js";
 import { invoicesController } from "../controllers/invoicesController.js";
 import { usersController } from "../controllers/usersController.js";
+import { userRolesController } from "../controllers/userRolesController.js";
 import { rolesController } from "../controllers/rolesController.js";
 import { categoriesController } from "../controllers/categoriesController.js";
 import { recipesController } from "../controllers/recipesController.js";
@@ -47,6 +49,13 @@ apiRouter.post("/customer/addresses", requireCustomerSession, customerController
 apiRouter.patch("/customer/addresses/:id", requireCustomerSession, customerController.updateAddress);
 apiRouter.delete("/customer/addresses/:id", requireCustomerSession, customerController.deleteAddress);
 apiRouter.get("/customer/orders", requireCustomerSession, customerController.listOrders);
+apiRouter.get("/products/:id/image", productsController.getImage);
+apiRouter.post(
+  "/products/manage/:id/image",
+  requireAdminKey,
+  express.raw({ type: () => true, limit: "5mb" }),
+  productsController.uploadImage,
+);
 apiRouter.get("/products", productsController.listPublic);
 apiRouter.post("/orders", optionalCustomerSession, ordersController.checkout);
 apiRouter.get("/sales/summary", requireAdminKey, salesController.summary);
@@ -67,6 +76,7 @@ for (const [path, controller] of [
   ["/payments", paymentsController],
   ["/invoices", invoicesController],
   ["/users", usersController],
+  ["/user-roles", userRolesController],
   ["/roles", rolesController],
   ["/categories", categoriesController],
   ["/recipes", recipesController],

@@ -1,4 +1,8 @@
 export function errorHandler(error, _request, response, _next) {
+  if (error.type === "entity.too.large") {
+    response.status(413).json({ error: "La imagen no puede superar los 5 MB." });
+    return;
+  }
   const ormStatus = error.code === "P2002" || error.code === "P2003" ? 409
     : error.code === "P2000" || error.name === "PrismaClientValidationError" ? 400
       : null;

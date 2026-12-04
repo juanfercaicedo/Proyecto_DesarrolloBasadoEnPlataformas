@@ -234,6 +234,7 @@ export default class AccountPage extends Component {
     this.messageIsError = isError;
   }
 
+  @action
   formatDate(value) {
     return new Intl.DateTimeFormat('es-CO', {
       dateStyle: 'medium',
@@ -241,6 +242,7 @@ export default class AccountPage extends Component {
     }).format(new Date(value));
   }
 
+  @action
   formatCurrency(value) {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -296,8 +298,8 @@ export default class AccountPage extends Component {
       <section class="account-intro"><p class="admin-kicker">Brasa Viva</p><h1>Tu cuenta,<br><em>tu pedido.</em></h1><p>Guarda tus direcciones frecuentes y consulta tus compras hechas con tu cuenta.</p></section>
       {{#if this.authMessage}}<p class="ember-account-message {{if this.messageIsError 'is-error'}}" role="status">{{this.authMessage}}</p>{{/if}}
       <div class="ember-account-grid">
-        <form class="account-card account-form" {{on "submit" this.login}}><p class="admin-kicker">Bienvenido de vuelta</p><h2>Iniciar sesión</h2><label class="admin-field">Correo electrónico<input type="email" value={{this.loginEmail}} maxlength="254" autocomplete="email" required {{on "input" (fn this.updateField "loginEmail")}}></label><label class="admin-field">Contraseña<input type="password" value={{this.loginPassword}} maxlength="72" autocomplete="current-password" required {{on "input" (fn this.updateField "loginPassword")}}></label><button class="admin-primary-button" type="submit" disabled={{this.isSaving}}>{{if this.isSaving "Ingresando…" "Entrar"}}</button></form>
-        <form class="account-card account-form" {{on "submit" this.register}}><p class="admin-kicker">Para tus próximas compras</p><h2>Crear cuenta</h2><label class="admin-field">Nombres<input type="text" value={{this.registerName}} minlength="2" maxlength="100" autocomplete="given-name" required {{on "input" (fn this.updateField "registerName")}}></label><label class="admin-field">Apellidos<input type="text" value={{this.registerSurname}} minlength="2" maxlength="100" autocomplete="family-name" required {{on "input" (fn this.updateField "registerSurname")}}></label><label class="admin-field">Correo electrónico<input type="email" value={{this.registerEmail}} maxlength="254" autocomplete="email" required {{on "input" (fn this.updateField "registerEmail")}}></label><label class="admin-field">Teléfono<input type="tel" value={{this.registerPhone}} pattern="[0-9]{7,15}" minlength="7" maxlength="15" autocomplete="tel" required {{on "input" (fn this.updateField "registerPhone")}}></label><label class="admin-field">Contraseña<input type="password" value={{this.registerPassword}} minlength="12" maxlength="72" autocomplete="new-password" required {{on "input" (fn this.updateField "registerPassword")}}></label><small>Usa al menos 12 caracteres.</small><button class="admin-primary-button" type="submit" disabled={{this.isSaving}}>{{if this.isSaving "Creando…" "Crear cuenta"}}</button></form>
+        <form class="account-card account-form" aria-label="Iniciar sesión" {{on "submit" this.login}}><p class="admin-kicker">Bienvenido de vuelta</p><h2>Iniciar sesión</h2><label class="admin-field">Correo electrónico<input type="email" value={{this.loginEmail}} maxlength="254" autocomplete="email" required {{on "input" (fn this.updateField "loginEmail")}}></label><label class="admin-field">Contraseña<input type="password" value={{this.loginPassword}} maxlength="72" autocomplete="current-password" required {{on "input" (fn this.updateField "loginPassword")}}></label><button class="admin-primary-button" type="submit" disabled={{this.isSaving}}>{{if this.isSaving "Ingresando…" "Entrar"}}</button></form>
+        <form class="account-card account-form" aria-label="Crear cuenta" {{on "submit" this.register}}><p class="admin-kicker">Para tus próximas compras</p><h2>Crear cuenta</h2><label class="admin-field">Nombres<input type="text" value={{this.registerName}} minlength="2" maxlength="100" autocomplete="given-name" required {{on "input" (fn this.updateField "registerName")}}></label><label class="admin-field">Apellidos<input type="text" value={{this.registerSurname}} minlength="2" maxlength="100" autocomplete="family-name" required {{on "input" (fn this.updateField "registerSurname")}}></label><label class="admin-field">Correo electrónico<input type="email" value={{this.registerEmail}} maxlength="254" autocomplete="email" required {{on "input" (fn this.updateField "registerEmail")}}></label><label class="admin-field">Teléfono<input type="tel" value={{this.registerPhone}} pattern="[0-9]{7,15}" minlength="7" maxlength="15" autocomplete="tel" required {{on "input" (fn this.updateField "registerPhone")}}></label><label class="admin-field">Contraseña<input type="password" value={{this.registerPassword}} minlength="12" maxlength="72" autocomplete="new-password" required {{on "input" (fn this.updateField "registerPassword")}}></label><small>Usa al menos 12 caracteres.</small><button class="admin-primary-button" type="submit" disabled={{this.isSaving}}>{{if this.isSaving "Creando…" "Crear cuenta"}}</button></form>
       </div>
     {{/if}}
   </main>

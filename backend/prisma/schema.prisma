@@ -8,9 +8,10 @@ datasource db {
 }
 
 model Rol {
-  id_rol     Int       @id @default(autoincrement())
-  nombre_rol String    @unique @db.VarChar(60)
-  usuarios   Usuario[]
+  id_rol      Int          @id @default(autoincrement())
+  nombre_rol  String       @unique @db.VarChar(60)
+  usuarios    Usuario[]
+  usuariosRol UsuarioRol[]
 
   @@map("ROL")
 }
@@ -25,6 +26,7 @@ model Usuario {
   contrasena_hash      String               @db.VarChar(255)
   telefono             String?              @db.VarChar(20)
   rol                  Rol                  @relation(fields: [id_rol], references: [id_rol])
+  rolesUsuario         UsuarioRol[]
   supervisor           Usuario?             @relation("JerarquiaUsuarios", fields: [id_supervisor], references: [id_usuario])
   subordinados         Usuario[]            @relation("JerarquiaUsuarios")
   productosAdmin       Producto[]           @relation("AdministraProducto")
@@ -37,6 +39,20 @@ model Usuario {
   @@index([id_rol])
   @@index([id_supervisor])
   @@map("USUARIO")
+}
+
+model UsuarioRol {
+  id_usuario_rol   Int      @id @default(autoincrement())
+  id_usuario       Int
+  id_rol           Int
+  es_principal     Boolean  @default(false)
+  fecha_asignacion DateTime @default(now()) @db.Timestamp(0)
+  usuario          Usuario  @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade)
+  rol              Rol      @relation(fields: [id_rol], references: [id_rol], onDelete: Cascade)
+
+  @@unique([id_usuario, id_rol])
+  @@index([id_rol])
+  @@map("USUARIO_ROL")
 }
 
 model CuentaCliente {
@@ -75,27 +91,37 @@ model CategoriaProducto {
 }
 
 model Producto {
-  id_producto         Int               @id @default(autoincrement())
-  id_categoria        Int
-  id_usuario_admin    Int
-  nombre              String            @unique @db.VarChar(120)
-  precio_venta_actual Decimal           @db.Decimal(10, 2)
-  disponible          Boolean           @default(true)
-  descripcion         String?           @db.VarChar(255)
-  imagen_url          String?           @db.VarChar(500)
-  imagen_alt          String?           @db.VarChar(180)
-  etiqueta            String?           @db.VarChar(40)
-  clase_etiqueta      String?           @db.VarChar(20)
+  id_producto            Int               @id @default(autoincrement())
+  id_categoria           Int
+  id_usuario_admin       Int
+  nombre                 String            @unique @db.VarChar(120)
+  precio_venta_actual    Decimal           @db.Decimal(10, 2)
+  disponible             Boolean           @default(true)
+  descripcion            String?           @db.VarChar(255)
+  imagen_url             String?           @db.VarChar(500)
+  imagen_alt             String?           @db.VarChar(180)
+  etiqueta               String?           @db.VarChar(40)
+  clase_etiqueta         String?           @db.VarChar(20)
   duracion_etiqueta_dias Int?
-  fecha_etiqueta_fin  DateTime?         @db.Timestamp(0)
-  categoria           CategoriaProducto @relation(fields: [id_categoria], references: [id_categoria])
-  administrador       Usuario           @relation("AdministraProducto", fields: [id_usuario_admin], references: [id_usuario])
-  recetas             Receta[]
-  detallesPedido      DetallePedido[]
+  fecha_etiqueta_fin     DateTime?         @db.Timestamp(0)
+  categoria              CategoriaProducto @relation(fields: [id_categoria], references: [id_categoria])
+  administrador          Usuario           @relation("AdministraProducto", fields: [id_usuario_admin], references: [id_usuario])
+  imagenArchivo          ProductoImagen?
+  recetas                Receta[]
+  detallesPedido         DetallePedido[]
 
   @@index([id_categoria])
   @@index([id_usuario_admin])
   @@map("PRODUCTO")
+}
+
+model ProductoImagen {
+  id_producto Int      @id
+  contenido   Bytes    @db.ByteA
+  tipo_mime   String   @db.VarChar(30)
+  producto    Producto @relation(fields: [id_producto], references: [id_producto], onDelete: Cascade)
+
+  @@map("PRODUCTO_IMAGEN")
 }
 
 model Ingrediente {
@@ -116,6 +142,7 @@ model Proveedor {
   nombre              String               @db.VarChar(120)
   telefono            String               @db.VarChar(20)
   id_ingrediente      Int
+  unidad_medida       String?              @db.VarChar(30)
   cantidad_por_pedido Decimal              @db.Decimal(10, 3)
   ingrediente         Ingrediente          @relation(fields: [id_ingrediente], references: [id_ingrediente])
   solicitudes         SolicitudProveedor[]
@@ -148,6 +175,7 @@ model SolicitudProveedor {
   id_ingrediente   Int
   id_usuario_admin Int
   cantidad         Decimal     @db.Decimal(10, 3)
+  unidad_medida    String?     @db.VarChar(30)
   estado           String      @default("Pendiente") @db.VarChar(20)
   fecha_solicitud  DateTime    @default(now()) @db.Timestamp(0)
   fecha_recepcion  DateTime?   @db.Timestamp(0)

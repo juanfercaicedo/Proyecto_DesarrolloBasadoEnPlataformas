@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { AppError } from "../errors/AppError.js";
 import { createResourceRepository } from "../repositories/resourceRepository.js";
+import { isSupportedMeasurementUnit } from "./measurementUnitService.js";
 
 const nullableIdFields = new Set([
   "Usuario.id_supervisor",
@@ -57,6 +58,7 @@ function validateValue(modelName, field, value) {
         throw new AppError(400, "El nombre del producto es obligatorio.");
       }
       if (field === "imagen_url" && value !== "") {
+        if (/^\/api\/products\/[1-9]\d*\/image$/.test(value)) return;
         let url;
         try {
           url = new URL(value);
@@ -78,8 +80,22 @@ function validateValue(modelName, field, value) {
   }
   if (modelName === "Proveedor" && field === "telefono") {
     const digits = typeof value === "string" ? value.replace(/\D/g, "").length : 0;
-    if (digits < 7 || digits > 15 || value.length > 20) {
+    if (
+      typeof value !== "string" ||
+      !/^\+?[0-9 ()-]{7,20}$/.test(value) ||
+      digits < 7 ||
+      digits > 15
+    ) {
       throw new AppError(400, "El teléfono del proveedor debe tener entre 7 y 15 dígitos.");
+    }
+    return;
+  }
+  if (
+    (modelName === "Ingrediente" || modelName === "Proveedor") &&
+    field === "unidad_medida"
+  ) {
+    if (!isSupportedMeasurementUnit(value)) {
+      throw new AppError(400, "Selecciona una unidad de medida válida.");
     }
     return;
   }
@@ -151,10 +167,34 @@ export function createResourceService({ delegate, idField, fields, name }) {
       if (!record) throw new AppError(404, "No se encontró el registro.");
       return record;
     },
-    create: async (payload) => repository.create(await sanitize(payload, { requirePassword: true })),
+    create: async (payload) => {
+      const values = await sanitize(payload, { requirePassword: true });
+      if (name === "Usuario") {
+        values.rolesUsuario = {
+          create: { rol: { connect: { id_rol: values.id_rol } }, es_principal: true },
+        };
+      }
+      return repository.create(values);
+    },
     update: async (id, payload) => {
       try {
-        return await repository.update(id, await sanitize(payload));
+        const values = await sanitize(payload);
+        if (name === "Usuario" && Object.hasOwn(values, "id_rol")) {
+          values.rolesUsuario = {
+            deleteMany: { es_principal: true },
+            upsert: {
+              where: {
+                id_usuario_id_rol: { id_usuario: Number(id), id_rol: values.id_rol },
+              },
+              create: {
+                rol: { connect: { id_rol: values.id_rol } },
+                es_principal: true,
+              },
+              update: { es_principal: true },
+            },
+          };
+        }
+        return await repository.update(id, values);
       } catch (error) {
         if (error.code === "P2025") throw new AppError(404, "No se encontró el registro.");
         throw error;
