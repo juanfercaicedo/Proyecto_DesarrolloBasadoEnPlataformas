@@ -238,6 +238,8 @@ export default class HomePage extends Component {
       typeof product.image === 'string' &&
       typeof product.imageAlt === 'string' &&
       typeof product.badge === 'string' &&
+      (product.isOrderable === undefined ||
+        typeof product.isOrderable === 'boolean') &&
       ['', 'spicy', 'veggie'].includes(product.badgeClass),
     );
   }
@@ -333,6 +335,7 @@ export default class HomePage extends Component {
     this.products = result.products.map((product) => ({
       ...product,
       image: resolveApiImageUrl(product.image),
+      isOrderable: product.isOrderable !== false,
     }));
     if (
       this.activeCategory !== allCategoriesKey &&
@@ -385,6 +388,7 @@ export default class HomePage extends Component {
     );
     return Boolean(
       product &&
+      product.isOrderable !== false &&
       Number.isSafeInteger(item.extra) &&
       [0, 150].includes(item.extra) &&
       Number.isSafeInteger(item.quantity) &&
@@ -491,7 +495,10 @@ export default class HomePage extends Component {
     const product = this.products.find(
       (item) => item.name === card?.dataset.product,
     );
-    if (!product) return;
+    if (!product || !product.isOrderable) {
+      this.liveMessage = 'Este producto no está disponible para pedidos.';
+      return;
+    }
 
     const hasExtraCheese = window.confirm(
       `¿Quieres agregar queso extra a ${product.name} por $1.50?\nAceptar: queso extra · Cancelar: sin extras`,
@@ -1014,17 +1021,18 @@ export default class HomePage extends Component {
                   decoding="async"
                 /><span
                   class="tag {{product.badgeClass}}"
-                >{{product.badge}}</span></div>
+                >{{if product.isOrderable product.badge "No disponible"}}</span></div>
               <div class="product-info"><div><h3>{{product.name}}</h3><p
-                  >{{product.description}}</p></div><strong
+                  >{{product.description}}</p>{{#unless product.isOrderable}}<p class="product-unavailable-note">Temporalmente no disponible para pedidos.</p>{{/unless}}</div><strong
                   class="price"
                 >{{this.formatPrice product.price}}</strong></div>
               <button
                 class="add-button"
                 type="button"
-                aria-label="Personalizar y agregar al pedido"
+                disabled={{not product.isOrderable}}
+                aria-label={{if product.isOrderable "Personalizar y agregar al pedido" "Producto no disponible para pedido"}}
                 {{on "click" this.addProduct}}
-              >+</button>
+              >{{if product.isOrderable "+" "–"}}</button>
             </article>
           {{/each}}
         </div>

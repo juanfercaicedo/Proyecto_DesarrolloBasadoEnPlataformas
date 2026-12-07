@@ -844,6 +844,7 @@ export default class AdminPage extends Component {
     event.preventDefault();
     this.isSaving = true;
     this.clearNotice();
+    const isNewProduct = !this.editingProductId;
     const productImageFile = this.productImageFile;
     const payload = {
       nombre: this.productName.trim(),
@@ -877,7 +878,11 @@ export default class AdminPage extends Component {
       this.productFormOpen = false;
       await this.loadProductData();
       notifyCatalogUpdated();
-      this.showNotice('Producto guardado.');
+      this.showNotice(
+        isNewProduct
+          ? 'Producto guardado. Configura su receta y stock vigente para habilitar pedidos.'
+          : 'Producto guardado.',
+      );
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
     } finally {

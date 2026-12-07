@@ -7,7 +7,11 @@ const catalogPath = fileURLToPath(
 );
 const fallbackImage = "https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=800&q=85";
 
-export function toPublicProduct(product, catalogEntry) {
+export function toPublicProduct(
+  product,
+  catalogEntry,
+  stockByIngredient = new Map(),
+) {
   const badge = product.etiqueta || catalogEntry?.badge || "Nuevo";
   const badgeHasExpired = product.fecha_etiqueta_fin &&
     new Date(product.fecha_etiqueta_fin).getTime() <= Date.now() && badge === "Nuevo";
@@ -23,16 +27,23 @@ export function toPublicProduct(product, catalogEntry) {
     categoryId: product.id_categoria,
     price: Math.round(Number(product.precio_venta_actual) * 100),
     category: product.categoria?.nombre_categoria,
+    isOrderable: canPrepareProduct(product, stockByIngredient),
   };
 }
 
 export function canPrepareProduct(product, stockByIngredient) {
-  return product.recetas.length > 0 && product.recetas.every((recipe) => {
-    const availableMilli = Math.round(
-      Number(stockByIngredient.get(recipe.id_ingrediente) ?? 0) * 1000,
-    );
-    return availableMilli >= Math.round(Number(recipe.cantidad_necesaria) * 1000);
-  });
+  return Boolean(
+    product.recetas?.length &&
+      product.recetas.every((recipe) => {
+        const availableMilli = Math.round(
+          Number(stockByIngredient.get(recipe.id_ingrediente) ?? 0) * 1000,
+        );
+        return (
+          availableMilli >=
+          Math.round(Number(recipe.cantidad_necesaria) * 1000)
+        );
+      }),
+  );
 }
 
 export async function listProducts() {
@@ -43,10 +54,8 @@ export async function listProducts() {
   const { products, stockByIngredient } = catalogData;
   const catalogByName = new Map(catalog.map((entry) => [entry.name, entry]));
 
-  return products.flatMap((product) => {
+  return products.map((product) => {
     const entry = catalogByName.get(product.nombre);
-    if (!canPrepareProduct(product, stockByIngredient)) return [];
-
-    return [toPublicProduct(product, entry)];
+    return toPublicProduct(product, entry, stockByIngredient);
   });
 }

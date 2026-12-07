@@ -68,6 +68,22 @@
   margin: 0 0 14px;
 }
 
+.product-card .product-unavailable-note {
+  color: var(--red);
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.product-card .add-button:disabled {
+  cursor: not-allowed;
+  opacity: .7;
+}
+
+.product-card .add-button:disabled:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
 .order-drawer .drawer-panel {
   z-index: 1;
 }
