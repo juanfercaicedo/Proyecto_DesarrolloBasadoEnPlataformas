@@ -205,11 +205,15 @@ export function createResourceService({ delegate, idField, fields, name }) {
         await repository.remove(id);
       } catch (error) {
         if (error.code === "P2025") throw new AppError(404, "No se encontró el registro.");
-        if (error.code === "P2003") {
-          if (name === "Proveedor") {
+        if (error.code === "P2003" || error.code === "P2014") {
+          const historyMessages = {
+            Usuario: "No se puede eliminar este usuario porque tiene órdenes o pedidos asociados; se conserva para mantener ese historial.",
+            Proveedor: "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",
+          };
+          if (historyMessages[name]) {
             throw new AppError(
               409,
-              "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",
+              historyMessages[name],
             );
           }
           throw new AppError(409, "No se puede eliminar este registro porque otros datos dependen de él.");
