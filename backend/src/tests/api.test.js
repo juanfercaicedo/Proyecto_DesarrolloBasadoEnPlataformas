@@ -7,6 +7,7 @@ const [{ createApp }, { models, prisma, Prisma }] = await Promise.all([
   import("../app.js"),
   import("../models/index.js"),
 ]);
+const { toCustomerOrderItem } = await import("../controllers/customerController.js");
 const [
   { createResourceService },
   { parseIngredientFilter, parseLotFilters },
@@ -137,6 +138,19 @@ test("rechaza identificadores inválidos al eliminar productos", async () => {
   await assert.rejects(deleteProduct("0"), {
     statusCode: 400,
     message: /identificador del producto/,
+  });
+});
+
+test("marca los productos eliminados en el historial sin perder el total", () => {
+  assert.deepEqual(toCustomerOrderItem({
+    producto: null,
+    producto_nombre_historico: "La Brasa",
+    cantidad: 2,
+    precio_unitario_historico: "12.50",
+  }), {
+    name: "La Brasa (este producto fue eliminado por el administrador)",
+    quantity: 2,
+    unitPrice: 12.5,
   });
 });
 

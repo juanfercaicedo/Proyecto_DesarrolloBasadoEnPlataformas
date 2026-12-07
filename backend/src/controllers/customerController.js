@@ -27,6 +27,19 @@ function normalizeEmail(email) {
   return typeof email === "string" ? email.trim().toLowerCase() : "";
 }
 
+export function toCustomerOrderItem(detail) {
+  const name = detail.producto_nombre_historico ??
+    detail.producto?.nombre ??
+    "Producto eliminado";
+  return {
+    name: detail.producto === null
+      ? `${name} (este producto fue eliminado por el administrador)`
+      : name,
+    quantity: detail.cantidad,
+    unitPrice: Number(detail.precio_unitario_historico),
+  };
+}
+
 function requireSessionSecret() {
   if (!process.env.CUSTOMER_SESSION_SECRET) {
     throw new AppError(503, "Configura CUSTOMER_SESSION_SECRET para habilitar las cuentas de clientes.");
@@ -225,11 +238,7 @@ export const customerController = {
           address: order.direccion_entrega,
           mode: order.tipo.descripcion,
           status: order.estado.descripcion,
-          items: order.detalles.map((detail) => ({
-            name: detail.producto_nombre_historico ?? detail.producto?.nombre ?? "Producto eliminado",
-            quantity: detail.cantidad,
-            unitPrice: Number(detail.precio_unitario_historico),
-          })),
+          items: order.detalles.map(toCustomerOrderItem),
         })),
       });
     } catch (error) {

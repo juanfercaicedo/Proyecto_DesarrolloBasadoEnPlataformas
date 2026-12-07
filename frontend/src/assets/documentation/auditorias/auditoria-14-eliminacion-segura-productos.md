@@ -16,7 +16,8 @@ de pedidos ni sus totales históricos.
   como protección de la relación; las imágenes se eliminan en cascada.
 - Los pedidos nuevos guardan el nombre del producto al momento de la compra.
   Las vistas administrativas y el historial de cuenta muestran ese nombre
-  guardado después de eliminar el producto.
+  guardado después de eliminar el producto, seguido de «(este producto fue
+  eliminado por el administrador)».
 - El despliegue de Render aplica el cambio de esquema mediante `prisma db push`
   al iniciar el servicio.
 - En desarrollo local, ejecuta `npm run db:generate` y `npm run db:push` antes

@@ -269,7 +269,13 @@ export default class AdminPage extends Component {
   get orderRows() {
     return this.orders.map((order) => ({
       ...order,
-      productSummary: order.detalles.map((detail) => `${detail.cantidad} × ${detail.producto_nombre_historico ?? detail.producto?.nombre ?? 'Producto eliminado'}`).join(', '),
+      productSummary: order.detalles.map((detail) => {
+        const name = detail.producto_nombre_historico ?? detail.producto?.nombre ?? 'Producto eliminado';
+        const deletedLabel = detail.producto === null
+          ? ' (este producto fue eliminado por el administrador)'
+          : '';
+        return `${detail.cantidad} × ${name}${deletedLabel}`;
+      }).join(', '),
       statuses: this.statuses.map((status) => ({
         ...status,
         selected: String(status.id_estado_pedido) === String(
