@@ -11,7 +11,7 @@ const { toCustomerOrderItem } = await import("../controllers/customerController.
 const [
   { createResourceService },
   { parseIngredientFilter, parseLotFilters },
-  { calculateCurrentStock },
+  { calculateCurrentStock, listLowStockIngredients },
   { consumeIngredientStock, createOrder },
   { canPrepareProduct, deleteProduct, getProductAvailability, toPublicProduct },
   { findProductCatalogData },
@@ -620,6 +620,37 @@ test("no incluye en el stock utilizable los lotes vencidos", () => {
   ], today);
 
   assert.equal(stock, 5.5);
+});
+
+test("filtra las solicitudes pendientes al consultar ingredientes por reponer", async () => {
+  let ingredientQuery;
+  const database = {
+    ingrediente: {
+      findMany: async (query) => {
+        ingredientQuery = query;
+        return [{
+          id_ingrediente: 8,
+          nombre: "Queso",
+          unidad_medida: "KG",
+          stock_minimo: "5.000",
+          lotes: [{
+            cantidad_disponible: "2.000",
+            fecha_vencimiento: new Date("2026-12-10T00:00:00.000Z"),
+          }],
+        }];
+      },
+    },
+  };
+
+  const result = await listLowStockIngredients(
+    database,
+    new Date("2026-12-07T12:00:00.000Z"),
+  );
+
+  assert.deepEqual(ingredientQuery.where, {
+    solicitudesProveedor: { none: { estado: "Pendiente" } },
+  });
+  assert.equal(result[0].stock_actual, 2);
 });
 
 test("consume primero los lotes más antiguos y conserva la precisión de milésimas", async () => {

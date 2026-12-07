@@ -7,7 +7,9 @@ compras a proveedores.
 
 - Los ingredientes bajo el mínimo se ocultan de «Ingredientes por reponer»
   mientras tengan al menos una solicitud pendiente. La solicitud no se cuenta
-  como stock; solo la recepción agrega un lote.
+  como stock; solo la recepción agrega un lote. El endpoint de bajo stock
+  también excluye solicitudes pendientes, de modo que el comportamiento se
+  mantiene después de recargar o abrir otra sesión administrativa.
 - El panel actualiza las solicitudes con la respuesta de creación y recepción,
   sin depender de una consulta adicional para reflejar el cambio. Si la
   recepción no eleva el stock por encima del mínimo, el ingrediente vuelve a
@@ -20,7 +22,6 @@ compras a proveedores.
 
 ## Verificación
 
-Se agregó una prueba unitaria para ocultar ingredientes con solicitud pendiente
-y mantener visibles los que solo tienen solicitudes recibidas. `git diff --check`
-finalizó sin errores. No se pudo ejecutar la suite porque Node.js y npm no están
-disponibles en este entorno.
+Se añadieron pruebas para el filtrado de solicitudes pendientes en el cliente y
+en la consulta del endpoint. `git diff --check` finalizó sin errores. No se pudo
+ejecutar la suite porque Node.js y npm no están disponibles en este entorno.

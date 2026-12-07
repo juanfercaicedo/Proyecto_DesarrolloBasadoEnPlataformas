@@ -13,31 +13,37 @@ export function calculateCurrentStock(lots, today = new Date()) {
   }, 0);
 }
 
+export async function listLowStockIngredients(database = prisma, today = new Date()) {
+  const currentDay = new Date(Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate(),
+  ));
+  const ingredients = await database.ingrediente.findMany({
+    where: {
+      solicitudesProveedor: { none: { estado: "Pendiente" } },
+    },
+    include: {
+      lotes: {
+        where: {
+          fecha_vencimiento: { gte: currentDay },
+          cantidad_disponible: { gt: 0 },
+        },
+        select: { cantidad_disponible: true, fecha_vencimiento: true },
+      },
+    },
+  });
+
+  return ingredients.map(({ lotes, ...ingredient }) => {
+    const stock_actual = calculateCurrentStock(lotes, currentDay);
+    return { ...ingredient, stock_actual };
+  }).filter((ingredient) => ingredient.stock_actual <= Number(ingredient.stock_minimo));
+}
+
 export const inventoryController = {
   lowStock: async (_request, response, next) => {
     try {
-      const today = new Date();
-      const currentDay = new Date(Date.UTC(
-        today.getUTCFullYear(),
-        today.getUTCMonth(),
-        today.getUTCDate(),
-      ));
-      const ingredients = await prisma.ingrediente.findMany({
-        include: {
-          lotes: {
-            where: {
-              fecha_vencimiento: { gte: currentDay },
-              cantidad_disponible: { gt: 0 },
-            },
-            select: { cantidad_disponible: true, fecha_vencimiento: true },
-          },
-        },
-      });
-      const lowStock = ingredients.map(({ lotes, ...ingredient }) => {
-        const stock_actual = calculateCurrentStock(lotes, currentDay);
-        return { ...ingredient, stock_actual };
-      }).filter((ingredient) => ingredient.stock_actual <= Number(ingredient.stock_minimo));
-      response.json({ data: lowStock });
+      response.json({ data: await listLowStockIngredients() });
     } catch (error) {
       next(error);
     }
