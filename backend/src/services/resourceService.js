@@ -205,7 +205,13 @@ export function createResourceService({ delegate, idField, fields, name }) {
         await repository.remove(id);
       } catch (error) {
         if (error.code === "P2025") throw new AppError(404, "No se encontró el registro.");
-        if (error.code === "P2003" || error.code === "P2014") {
+        const databaseError = String(error.meta?.database_error ?? "");
+        const isRelationConstraint = error.code === "P2003" ||
+          error.code === "P2014" ||
+          error.code === "23503" ||
+          error.code === "23001" ||
+          (error.code === "P2004" && /foreign key|referential integrity|integrity constraint|23001/i.test(databaseError));
+        if (isRelationConstraint) {
           const historyMessages = {
             Usuario: "No se puede eliminar este usuario porque tiene órdenes o pedidos asociados; se conserva para mantener ese historial.",
             Proveedor: "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",

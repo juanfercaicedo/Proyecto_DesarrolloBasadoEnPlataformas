@@ -934,6 +934,24 @@ test("explica que los proveedores con solicitudes asociadas no se pueden elimina
   });
 });
 
+test("traduce el código PostgreSQL 23001 al mensaje de historial del proveedor", async () => {
+  const service = createResourceService({
+    delegate: {
+      delete: async () => {
+        throw Object.assign(new Error("integrity constraint violation"), { code: "23001" });
+      },
+    },
+    idField: "id_proveedor",
+    fields: ["nombre"],
+    name: "Proveedor",
+  });
+
+  await assert.rejects(service.remove(1), {
+    statusCode: 409,
+    message: "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",
+  });
+});
+
 test("explica que los usuarios con pedidos asociados no se pueden eliminar", async () => {
   const service = createResourceService({
     delegate: {
@@ -957,6 +975,27 @@ test("traduce una violación Prisma de relación requerida al mensaje de histori
     delegate: {
       delete: async () => {
         throw Object.assign(new Error("required relation violation"), { code: "P2014" });
+      },
+    },
+    idField: "id_proveedor",
+    fields: ["nombre"],
+    name: "Proveedor",
+  });
+
+  await assert.rejects(service.remove(1), {
+    statusCode: 409,
+    message: "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",
+  });
+});
+
+test("traduce una restricción de clave foránea P2004 al mensaje de historial del proveedor", async () => {
+  const service = createResourceService({
+    delegate: {
+      delete: async () => {
+        throw Object.assign(new Error("database constraint failed"), {
+          code: "P2004",
+          meta: { database_error: "Foreign key constraint violated" },
+        });
       },
     },
     idField: "id_proveedor",
