@@ -6,6 +6,7 @@ import { pageTitle } from 'ember-page-title';
 import { on } from '@ember/modifier';
 import apiBaseUrl from '../utils/api-base-url';
 import { notifyCatalogUpdated } from '../utils/catalog-updates';
+import filterIngredientsAwaitingOrder from '../utils/filter-ingredients-awaiting-order';
 import resolveApiImageUrl from '../utils/resolve-api-image-url';
 import ResourceEditor from './resource-editor';
 const sessionKey = 'brasa-viva-admin-session';
@@ -378,6 +379,10 @@ export default class AdminPage extends Component {
 
   get pendingSupplierOrderCount() {
     return this.supplierOrders.filter((order) => order.estado === 'Pendiente').length;
+  }
+
+  get ingredientsAwaitingOrder() {
+    return filterIngredientsAwaitingOrder(this.lowStock, this.supplierOrders);
   }
 
   get hasInventoryFilters() {
@@ -758,8 +763,6 @@ export default class AdminPage extends Component {
       this.lowStock = (await this.request('/inventory/low-stock')).data;
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
-    } finally {
-      this.isReceivingSupplierOrder = false;
     }
   }
 
@@ -810,15 +813,22 @@ export default class AdminPage extends Component {
     event.preventDefault();
     this.isSavingSupplierOrder = true;
     try {
-      await this.request('/supplier-orders', {
+      const result = await this.request('/supplier-orders', {
         method: 'POST',
         body: { id_proveedor: Number(this.supplierOrderId), cantidad: Number(this.supplierOrderQuantity) },
       });
+      this.supplierOrders = [
+        result.data,
+        ...this.supplierOrders.filter(
+          (order) => order.id_solicitud !== result.data.id_solicitud,
+        ),
+      ].slice(0, 100);
       this.pendingOrder = null;
-      await this.loadSupplierOrders();
       this.showNotice('Solicitud guardada. El inventario cambia al registrar la recepción.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isSavingSupplierOrder = false;
     }
   }
 
@@ -851,16 +861,24 @@ export default class AdminPage extends Component {
     event.preventDefault();
     this.isReceivingSupplierOrder = true;
     try {
-      await this.request(`/supplier-orders/${this.selectedSupplierOrder.id_solicitud}/receive`, {
+      const result = await this.request(`/supplier-orders/${this.selectedSupplierOrder.id_solicitud}/receive`, {
         method: 'POST',
         body: { codigo_lote: this.receivingLotCode, fecha_vencimiento: this.receivingExpiration },
       });
       this.receivingSupplierOrder = false;
-      await Promise.all([this.loadSupplierOrders(), this.loadLowStock(), this.loadLots()]);
+      this.supplierOrders = this.supplierOrders.map((order) =>
+        order.id_solicitud === result.data.solicitud.id_solicitud
+          ? result.data.solicitud
+          : order,
+      );
+      this.selectedSupplierOrder = null;
+      await Promise.all([this.loadLowStock(), this.loadLots()]);
       notifyCatalogUpdated();
       this.showNotice('Recepción registrada y lote agregado al inventario.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
+    } finally {
+      this.isReceivingSupplierOrder = false;
     }
   }
 
@@ -868,6 +886,7 @@ export default class AdminPage extends Component {
   cancelReceiving() {
     this.receivingSupplierOrder = false;
     this.selectedSupplierOrder = null;
+    this.isReceivingSupplierOrder = false;
   }
 
   @action
@@ -1229,9 +1248,9 @@ export default class AdminPage extends Component {
 
             <section class="inventory-summary" aria-label="Resumen del inventario">
               <article>
-                <span class="inventory-summary-label">Ingredientes bajo mínimo</span>
-                <strong class="inventory-summary-value">{{this.lowStock.length}}</strong>
-                <p class="inventory-summary-detail">Requieren revisar su reposición.</p>
+                <span class="inventory-summary-label">Ingredientes por solicitar</span>
+                <strong class="inventory-summary-value">{{this.ingredientsAwaitingOrder.length}}</strong>
+                <p class="inventory-summary-detail">Sin una compra pendiente registrada.</p>
               </article>
               <article>
                 <span class="inventory-summary-label">Solicitudes pendientes</span>
@@ -1249,7 +1268,7 @@ export default class AdminPage extends Component {
               <div class="inventory-section-heading">
                 <div>
                   <h2 id="inventory-low-stock-title">Ingredientes por reponer</h2>
-                  <p class="inventory-section-description">El stock actual suma los lotes vigentes. Solicitar una compra no aumenta las existencias.</p>
+                  <p class="inventory-section-description">Aquí aparecen ingredientes sin una solicitud pendiente. Al registrar una compra se ocultan de esta lista; el stock aumenta al confirmar la recepción.</p>
                 </div>
               </div>
               {{#if this.isLoading}}
@@ -1259,7 +1278,7 @@ export default class AdminPage extends Component {
                   <table class="ember-admin-table">
                     <thead><tr><th>Ingrediente</th><th>Stock actual</th><th>Nivel mínimo</th><th>Acción</th></tr></thead>
                     <tbody>
-                      {{#each this.lowStock as |item|}}
+                      {{#each this.ingredientsAwaitingOrder as |item|}}
                         <tr>
                           <td>{{item.nombre}}</td>
                           <td><strong class="inventory-stock-critical">{{item.stock_actual}} {{item.unidad_medida}}</strong></td>
@@ -1267,7 +1286,7 @@ export default class AdminPage extends Component {
                           <td><button type="button" class="admin-primary-button inventory-action-button" {{on "click" (fn this.startSupplierOrder item)}}>Solicitar reposición</button></td>
                         </tr>
                       {{else}}
-                        <tr><td colspan="4"><p class="inventory-empty">Todo bien: no hay ingredientes por debajo del mínimo.</p></td></tr>
+                        <tr><td colspan="4"><p class="inventory-empty">No hay ingredientes pendientes por solicitar. Las compras abiertas aparecen en la sección siguiente.</p></td></tr>
                       {{/each}}
                     </tbody>
                   </table>
