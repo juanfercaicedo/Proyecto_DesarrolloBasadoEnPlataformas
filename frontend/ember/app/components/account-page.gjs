@@ -5,6 +5,10 @@ import { tracked } from '@glimmer/tracking';
 import { pageTitle } from 'ember-page-title';
 import { on } from '@ember/modifier';
 import apiBaseUrl from '../utils/api-base-url';
+import {
+  validateCustomerLogin,
+  validateCustomerRegistration,
+} from '../utils/customer-account-validation';
 const tokenKey = 'brasa-viva-customer-session';
 
 async function parseResponse(response) {
@@ -26,13 +30,22 @@ export default class AccountPage extends Component {
   @tracked orders = [];
   @tracked isLoading = false;
   @tracked isSaving = false;
+  @tracked authMode = 'login';
   @tracked loginEmail = '';
   @tracked loginPassword = '';
+  @tracked loginPasswordVisible = false;
+  @tracked loginErrors = {};
+  @tracked loginTouchedFields = [];
   @tracked registerName = '';
   @tracked registerSurname = '';
   @tracked registerEmail = '';
   @tracked registerPhone = '';
   @tracked registerPassword = '';
+  @tracked registerPasswordConfirmation = '';
+  @tracked registerPasswordVisible = false;
+  @tracked registerPasswordConfirmationVisible = false;
+  @tracked registerErrors = {};
+  @tracked registerTouchedFields = [];
   @tracked addressLabel = '';
   @tracked addressValue = '';
   @tracked addressReference = '';
@@ -51,8 +64,142 @@ export default class AccountPage extends Component {
     return Boolean(this.token && this.user);
   }
 
+  get isLoginMode() {
+    return this.authMode === 'login';
+  }
+
+  get isRegisterMode() {
+    return this.authMode === 'register';
+  }
+
   get addressSubmitLabel() {
     return this.editingAddressId ? 'Guardar cambios' : 'Agregar dirección';
+  }
+
+  @action
+  setAuthMode(mode) {
+    if (mode !== 'login' && mode !== 'register') return;
+    this.authMode = mode;
+    this.authMessage = '';
+    this.loginErrors = {};
+    this.loginTouchedFields = [];
+    this.registerErrors = {};
+    this.registerTouchedFields = [];
+  }
+
+  @action
+  updateAuthField(form, field, event) {
+    const properties = form === 'login'
+      ? { email: 'loginEmail', password: 'loginPassword' }
+      : {
+          name: 'registerName',
+          surname: 'registerSurname',
+          email: 'registerEmail',
+          phone: 'registerPhone',
+          password: 'registerPassword',
+          passwordConfirmation: 'registerPasswordConfirmation',
+        };
+    const property = properties[field];
+    if (!property) return;
+
+    this[property] = event.target.value;
+    this.authMessage = '';
+    const touchedFields = form === 'login'
+      ? this.loginTouchedFields
+      : this.registerTouchedFields;
+    if (touchedFields.includes(field)) this.refreshAuthErrors(form);
+  }
+
+  @action
+  touchAuthField(form, field) {
+    const touchedProperty = form === 'login'
+      ? 'loginTouchedFields'
+      : 'registerTouchedFields';
+    const touchedFields = this[touchedProperty];
+    if (!touchedFields.includes(field)) {
+      this[touchedProperty] = [...touchedFields, field];
+    }
+    this.refreshAuthErrors(form);
+  }
+
+  refreshAuthErrors(form) {
+    const isLogin = form === 'login';
+    const allErrors = isLogin
+      ? validateCustomerLogin({
+          email: this.loginEmail,
+          password: this.loginPassword,
+        })
+      : validateCustomerRegistration({
+          name: this.registerName,
+          surname: this.registerSurname,
+          email: this.registerEmail,
+          phone: this.registerPhone,
+          password: this.registerPassword,
+          passwordConfirmation: this.registerPasswordConfirmation,
+        });
+    const touchedFields = isLogin
+      ? this.loginTouchedFields
+      : this.registerTouchedFields;
+    const visibleErrors = Object.fromEntries(
+      Object.entries(allErrors).filter(([field]) => touchedFields.includes(field)),
+    );
+
+    if (isLogin) {
+      this.loginErrors = visibleErrors;
+    } else {
+      this.registerErrors = visibleErrors;
+    }
+  }
+
+  validateAuthForm(form, formElement) {
+    const isLogin = form === 'login';
+    const fields = isLogin
+      ? ['email', 'password']
+      : ['name', 'surname', 'email', 'phone', 'password', 'passwordConfirmation'];
+    const errors = isLogin
+      ? validateCustomerLogin({
+          email: this.loginEmail,
+          password: this.loginPassword,
+        })
+      : validateCustomerRegistration({
+          name: this.registerName,
+          surname: this.registerSurname,
+          email: this.registerEmail,
+          phone: this.registerPhone,
+          password: this.registerPassword,
+          passwordConfirmation: this.registerPasswordConfirmation,
+        });
+
+    if (isLogin) {
+      this.loginTouchedFields = fields;
+      this.loginErrors = errors;
+    } else {
+      this.registerTouchedFields = fields;
+      this.registerErrors = errors;
+    }
+
+    const firstInvalidField = Object.keys(errors)[0];
+    if (firstInvalidField) {
+      formElement.querySelector(`[name="${firstInvalidField}"]`)?.focus();
+      return false;
+    }
+    return true;
+  }
+
+  @action
+  toggleLoginPasswordVisibility() {
+    this.loginPasswordVisible = !this.loginPasswordVisible;
+  }
+
+  @action
+  toggleRegisterPasswordVisibility() {
+    this.registerPasswordVisible = !this.registerPasswordVisible;
+  }
+
+  @action
+  toggleRegisterPasswordConfirmationVisibility() {
+    this.registerPasswordConfirmationVisible =
+      !this.registerPasswordConfirmationVisible;
   }
 
   @action
@@ -77,14 +224,21 @@ export default class AccountPage extends Component {
   async login(event) {
     event.preventDefault();
     this.authMessage = '';
+    if (!this.validateAuthForm('login', event.currentTarget)) return;
     this.isSaving = true;
     try {
       const result = await this.request('/customer/session', {
         method: 'POST',
         authenticated: false,
-        body: { email: this.loginEmail, password: this.loginPassword },
+        body: {
+          email: this.loginEmail.trim().toLowerCase(),
+          password: this.loginPassword,
+        },
       });
       this.saveSession(result);
+      this.loginPassword = '';
+      this.loginErrors = {};
+      this.loginTouchedFields = [];
       await this.loadDashboard();
     } catch (error) {
       this.authMessage = error.message;
@@ -97,21 +251,25 @@ export default class AccountPage extends Component {
   async register(event) {
     event.preventDefault();
     this.authMessage = '';
+    if (!this.validateAuthForm('register', event.currentTarget)) return;
     this.isSaving = true;
     try {
       const result = await this.request('/customer/register', {
         method: 'POST',
         authenticated: false,
         body: {
-          name: this.registerName,
-          surname: this.registerSurname,
-          email: this.registerEmail,
-          phone: this.registerPhone,
+          name: this.registerName.trim(),
+          surname: this.registerSurname.trim(),
+          email: this.registerEmail.trim().toLowerCase(),
+          phone: this.registerPhone.trim(),
           password: this.registerPassword,
         },
       });
       this.saveSession(result);
       this.registerPassword = '';
+      this.registerPasswordConfirmation = '';
+      this.registerErrors = {};
+      this.registerTouchedFields = [];
       await this.loadDashboard();
     } catch (error) {
       this.authMessage = error.message;
@@ -295,12 +453,245 @@ export default class AccountPage extends Component {
         {{/if}}
       </section>
     {{else}}
-      <section class="account-intro"><p class="admin-kicker">Brasa Viva</p><h1>Tu cuenta,<br><em>tu pedido.</em></h1><p>Guarda tus direcciones frecuentes y consulta tus compras hechas con tu cuenta.</p></section>
-      {{#if this.authMessage}}<p class="ember-account-message {{if this.messageIsError 'is-error'}}" role="status">{{this.authMessage}}</p>{{/if}}
-      <div class="ember-account-grid">
-        <form class="account-card account-form" aria-label="Iniciar sesión" {{on "submit" this.login}}><p class="admin-kicker">Bienvenido de vuelta</p><h2>Iniciar sesión</h2><label class="admin-field">Correo electrónico<input type="email" value={{this.loginEmail}} maxlength="254" autocomplete="email" required {{on "input" (fn this.updateField "loginEmail")}}></label><label class="admin-field">Contraseña<input type="password" value={{this.loginPassword}} maxlength="72" autocomplete="current-password" required {{on "input" (fn this.updateField "loginPassword")}}></label><button class="admin-primary-button" type="submit" disabled={{this.isSaving}}>{{if this.isSaving "Ingresando…" "Entrar"}}</button></form>
-        <form class="account-card account-form" aria-label="Crear cuenta" {{on "submit" this.register}}><p class="admin-kicker">Para tus próximas compras</p><h2>Crear cuenta</h2><label class="admin-field">Nombres<input type="text" value={{this.registerName}} minlength="2" maxlength="100" autocomplete="given-name" required {{on "input" (fn this.updateField "registerName")}}></label><label class="admin-field">Apellidos<input type="text" value={{this.registerSurname}} minlength="2" maxlength="100" autocomplete="family-name" required {{on "input" (fn this.updateField "registerSurname")}}></label><label class="admin-field">Correo electrónico<input type="email" value={{this.registerEmail}} maxlength="254" autocomplete="email" required {{on "input" (fn this.updateField "registerEmail")}}></label><label class="admin-field">Teléfono<input type="tel" value={{this.registerPhone}} pattern="[0-9]{7,15}" minlength="7" maxlength="15" autocomplete="tel" required {{on "input" (fn this.updateField "registerPhone")}}></label><label class="admin-field">Contraseña<input type="password" value={{this.registerPassword}} minlength="12" maxlength="72" autocomplete="new-password" required {{on "input" (fn this.updateField "registerPassword")}}></label><small>Usa al menos 12 caracteres.</small><button class="admin-primary-button" type="submit" disabled={{this.isSaving}}>{{if this.isSaving "Creando…" "Crear cuenta"}}</button></form>
-      </div>
+      <section class="account-intro">
+        <p class="admin-kicker">Brasa Viva</p>
+        <h1>Tu cuenta,<br><em>tu pedido.</em></h1>
+        <p>Guarda tus direcciones frecuentes y consulta tus compras hechas con tu cuenta.</p>
+      </section>
+      <section class="account-auth-container" aria-label="Acceso a tu cuenta">
+        {{#if this.authMessage}}<p class="ember-account-message is-error" role="alert">{{this.authMessage}}</p>{{/if}}
+        <div class="account-auth-switch" role="group" aria-label="Elige una opción">
+          <button
+            type="button"
+            class={{if this.isLoginMode "account-auth-option is-current" "account-auth-option"}}
+            aria-pressed={{this.isLoginMode}}
+            {{on "click" (fn this.setAuthMode "login")}}
+          >Iniciar sesión</button>
+          <button
+            type="button"
+            class={{if this.isRegisterMode "account-auth-option is-current" "account-auth-option"}}
+            aria-pressed={{this.isRegisterMode}}
+            {{on "click" (fn this.setAuthMode "register")}}
+          >Crear cuenta</button>
+        </div>
+        {{#if this.isLoginMode}}
+          <form
+            class="account-card account-form account-auth-form"
+            aria-label="Iniciar sesión"
+            novalidate
+            {{on "submit" this.login}}
+          >
+            <p class="admin-kicker">Bienvenido de vuelta</p>
+            <h2>Iniciar sesión</h2>
+            <p class="account-form-description">Ingresa para consultar tus pedidos y guardar tus direcciones.</p>
+            <div class="admin-field">
+              <label for="login-email">Correo electrónico</label>
+              <input
+                id="login-email"
+                name="email"
+                type="email"
+                value={{this.loginEmail}}
+                maxlength="254"
+                autocomplete="email"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+                aria-invalid={{if this.loginErrors.email "true" "false"}}
+                aria-describedby={{if this.loginErrors.email "login-email-error" "login-email-help"}}
+                {{on "input" (fn this.updateAuthField "login" "email")}}
+                {{on "blur" (fn this.touchAuthField "login" "email")}}
+              >
+              <small id="login-email-help" class="account-field-help">Usa el correo asociado a tu cuenta.</small>
+              {{#if this.loginErrors.email}}<small id="login-email-error" class="account-field-error" aria-live="polite">{{this.loginErrors.email}}</small>{{/if}}
+            </div>
+            <div class="admin-field">
+              <label for="login-password">Contraseña</label>
+              <span class="account-password-control">
+                <input
+                  id="login-password"
+                  name="password"
+                  type={{if this.loginPasswordVisible "text" "password"}}
+                  value={{this.loginPassword}}
+                  maxlength="72"
+                  autocomplete="current-password"
+                  required
+                  aria-invalid={{if this.loginErrors.password "true" "false"}}
+                  aria-describedby={{if this.loginErrors.password "login-password-error" "login-password-help"}}
+                  {{on "input" (fn this.updateAuthField "login" "password")}}
+                  {{on "blur" (fn this.touchAuthField "login" "password")}}
+                >
+                <button
+                  class="account-password-toggle"
+                  type="button"
+                  aria-pressed={{this.loginPasswordVisible}}
+                  aria-label={{if this.loginPasswordVisible "Ocultar contraseña" "Mostrar contraseña"}}
+                  {{on "click" this.toggleLoginPasswordVisibility}}
+                >{{if this.loginPasswordVisible "Ocultar" "Mostrar"}}</button>
+              </span>
+              <small id="login-password-help" class="account-field-help">La contraseña distingue mayúsculas y minúsculas.</small>
+              {{#if this.loginErrors.password}}<small id="login-password-error" class="account-field-error" aria-live="polite">{{this.loginErrors.password}}</small>{{/if}}
+            </div>
+            <button class="admin-primary-button account-submit-button" type="submit" disabled={{this.isSaving}} aria-busy={{this.isSaving}}>
+              {{if this.isSaving "Ingresando…" "Entrar a mi cuenta"}}
+            </button>
+            <p class="account-auth-footer">
+              ¿Aún no tienes cuenta?
+              <button type="button" class="account-inline-link" {{on "click" (fn this.setAuthMode "register")}}>Crear una cuenta</button>
+            </p>
+          </form>
+        {{else}}
+          <form
+            class="account-card account-form account-auth-form"
+            aria-label="Crear cuenta"
+            novalidate
+            {{on "submit" this.register}}
+          >
+            <p class="admin-kicker">Para tus próximas compras</p>
+            <h2>Crear cuenta</h2>
+            <p class="account-form-description">Completa tus datos para guardar direcciones y consultar pedidos.</p>
+            <div class="admin-field">
+              <label for="register-name">Nombres</label>
+              <input
+                id="register-name"
+                name="name"
+                type="text"
+                value={{this.registerName}}
+                minlength="2"
+                maxlength="100"
+                autocomplete="given-name"
+                required
+                aria-invalid={{if this.registerErrors.name "true" "false"}}
+                aria-describedby={{if this.registerErrors.name "register-name-error" "register-name-help"}}
+                {{on "input" (fn this.updateAuthField "register" "name")}}
+                {{on "blur" (fn this.touchAuthField "register" "name")}}
+              >
+              <small id="register-name-help" class="account-field-help">Entre 2 y 100 caracteres.</small>
+              {{#if this.registerErrors.name}}<small id="register-name-error" class="account-field-error" aria-live="polite">{{this.registerErrors.name}}</small>{{/if}}
+            </div>
+            <div class="admin-field">
+              <label for="register-surname">Apellidos</label>
+              <input
+                id="register-surname"
+                name="surname"
+                type="text"
+                value={{this.registerSurname}}
+                minlength="2"
+                maxlength="100"
+                autocomplete="family-name"
+                required
+                aria-invalid={{if this.registerErrors.surname "true" "false"}}
+                aria-describedby={{if this.registerErrors.surname "register-surname-error" "register-surname-help"}}
+                {{on "input" (fn this.updateAuthField "register" "surname")}}
+                {{on "blur" (fn this.touchAuthField "register" "surname")}}
+              >
+              <small id="register-surname-help" class="account-field-help">Entre 2 y 100 caracteres.</small>
+              {{#if this.registerErrors.surname}}<small id="register-surname-error" class="account-field-error" aria-live="polite">{{this.registerErrors.surname}}</small>{{/if}}
+            </div>
+            <div class="admin-field">
+              <label for="register-email">Correo electrónico</label>
+              <input
+                id="register-email"
+                name="email"
+                type="email"
+                value={{this.registerEmail}}
+                maxlength="254"
+                autocomplete="email"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+                aria-invalid={{if this.registerErrors.email "true" "false"}}
+                aria-describedby={{if this.registerErrors.email "register-email-error" "register-email-help"}}
+                {{on "input" (fn this.updateAuthField "register" "email")}}
+                {{on "blur" (fn this.touchAuthField "register" "email")}}
+              >
+              <small id="register-email-help" class="account-field-help">Debe tener un formato válido y no superar 254 caracteres.</small>
+              {{#if this.registerErrors.email}}<small id="register-email-error" class="account-field-error" aria-live="polite">{{this.registerErrors.email}}</small>{{/if}}
+            </div>
+            <div class="admin-field">
+              <label for="register-phone">Teléfono</label>
+              <input
+                id="register-phone"
+                name="phone"
+                type="tel"
+                inputmode="numeric"
+                value={{this.registerPhone}}
+                pattern="[0-9]{7,15}"
+                minlength="7"
+                maxlength="15"
+                autocomplete="tel"
+                placeholder="3001234567"
+                required
+                aria-invalid={{if this.registerErrors.phone "true" "false"}}
+                aria-describedby={{if this.registerErrors.phone "register-phone-error" "register-phone-help"}}
+                {{on "input" (fn this.updateAuthField "register" "phone")}}
+                {{on "blur" (fn this.touchAuthField "register" "phone")}}
+              >
+              <small id="register-phone-help" class="account-field-help">Escribe entre 7 y 15 dígitos, sin espacios ni guiones.</small>
+              {{#if this.registerErrors.phone}}<small id="register-phone-error" class="account-field-error" aria-live="polite">{{this.registerErrors.phone}}</small>{{/if}}
+            </div>
+            <div class="admin-field">
+              <label for="register-password">Contraseña</label>
+              <span class="account-password-control">
+                <input
+                  id="register-password"
+                  name="password"
+                  type={{if this.registerPasswordVisible "text" "password"}}
+                  value={{this.registerPassword}}
+                  minlength="12"
+                  autocomplete="new-password"
+                  required
+                  aria-invalid={{if this.registerErrors.password "true" "false"}}
+                  aria-describedby={{if this.registerErrors.password "register-password-error" "register-password-help"}}
+                  {{on "input" (fn this.updateAuthField "register" "password")}}
+                  {{on "blur" (fn this.touchAuthField "register" "password")}}
+                >
+                <button
+                  class="account-password-toggle"
+                  type="button"
+                  aria-pressed={{this.registerPasswordVisible}}
+                  aria-label={{if this.registerPasswordVisible "Ocultar contraseña" "Mostrar contraseña"}}
+                  {{on "click" this.toggleRegisterPasswordVisibility}}
+                >{{if this.registerPasswordVisible "Ocultar" "Mostrar"}}</button>
+              </span>
+              <small id="register-password-help" class="account-field-help">Usa al menos 12 caracteres. El límite es 72 bytes UTF-8.</small>
+              {{#if this.registerErrors.password}}<small id="register-password-error" class="account-field-error" aria-live="polite">{{this.registerErrors.password}}</small>{{/if}}
+            </div>
+            <div class="admin-field">
+              <label for="register-password-confirmation">Confirmar contraseña</label>
+              <span class="account-password-control">
+                <input
+                  id="register-password-confirmation"
+                  name="passwordConfirmation"
+                  type={{if this.registerPasswordConfirmationVisible "text" "password"}}
+                  value={{this.registerPasswordConfirmation}}
+                  autocomplete="new-password"
+                  required
+                  aria-invalid={{if this.registerErrors.passwordConfirmation "true" "false"}}
+                  aria-describedby={{if this.registerErrors.passwordConfirmation "register-confirmation-error" "register-confirmation-help"}}
+                  {{on "input" (fn this.updateAuthField "register" "passwordConfirmation")}}
+                  {{on "blur" (fn this.touchAuthField "register" "passwordConfirmation")}}
+                >
+                <button
+                  class="account-password-toggle"
+                  type="button"
+                  aria-pressed={{this.registerPasswordConfirmationVisible}}
+                  aria-label={{if this.registerPasswordConfirmationVisible "Ocultar confirmación" "Mostrar confirmación"}}
+                  {{on "click" this.toggleRegisterPasswordConfirmationVisibility}}
+                >{{if this.registerPasswordConfirmationVisible "Ocultar" "Mostrar"}}</button>
+              </span>
+              <small id="register-confirmation-help" class="account-field-help">Escribe nuevamente la misma contraseña.</small>
+              {{#if this.registerErrors.passwordConfirmation}}<small id="register-confirmation-error" class="account-field-error" aria-live="polite">{{this.registerErrors.passwordConfirmation}}</small>{{/if}}
+            </div>
+            <button class="admin-primary-button account-submit-button" type="submit" disabled={{this.isSaving}} aria-busy={{this.isSaving}}>
+              {{if this.isSaving "Creando cuenta…" "Crear cuenta"}}
+            </button>
+            <p class="account-auth-footer">
+              ¿Ya tienes cuenta?
+              <button type="button" class="account-inline-link" {{on "click" (fn this.setAuthMode "login")}}>Inicia sesión</button>
+            </p>
+          </form>
+        {{/if}}
+      </section>
     {{/if}}
   </main>
 </template>

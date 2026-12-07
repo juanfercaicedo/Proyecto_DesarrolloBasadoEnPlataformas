@@ -44,3 +44,7 @@ posible ejecutar la compilación ni las pruebas de Ember en este entorno porque
 no hay ejecutables `node`/`npm` ni dependencias locales de Ember disponibles.
 Ejecutar `npm run build --prefix frontend/ember` y `npm test --prefix
 frontend/ember` en un entorno con Node.js 20.19 o posterior antes de publicar.
+
+La experiencia y validación de los formularios de inicio de sesión y registro
+se mejoraron después de esta auditoría; el detalle está en la
+[Auditoría 18](./auditoria-18-formularios-cuenta.md).

@@ -723,6 +723,128 @@
   line-height: 1.5;
 }
 
+.account-auth-container {
+  margin: 0 auto;
+  max-width: 640px;
+}
+
+.account-auth-switch {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+
+.account-auth-option {
+  background: transparent;
+  border: 1px solid var(--account-line);
+  color: var(--account-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  min-height: 46px;
+  padding: 10px 14px;
+}
+
+.account-auth-option.is-current {
+  background: #b63a24;
+  border-color: #b63a24;
+  color: white;
+}
+
+.account-auth-option:focus-visible,
+.account-password-toggle:focus-visible,
+.account-inline-link:focus-visible {
+  outline: 2px solid #b63a24;
+  outline-offset: 3px;
+}
+
+.account-auth-form {
+  gap: 16px;
+}
+
+.account-form-description {
+  color: var(--account-muted);
+  font-size: .82rem;
+  line-height: 1.55;
+  margin: -10px 0 2px;
+}
+
+.account-auth-form .admin-field input[aria-invalid="true"] {
+  border-color: #b63a24;
+}
+
+.account-auth-form .admin-field input:focus-visible {
+  outline: 2px solid #b63a24;
+  outline-offset: 2px;
+}
+
+.account-auth-form .account-field-help,
+.account-auth-form .account-field-error {
+  font-size: .74rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.account-auth-form .account-field-help {
+  color: var(--account-muted);
+}
+
+.account-auth-form .account-field-error {
+  color: #822616;
+}
+
+.account-password-control {
+  display: block;
+  position: relative;
+}
+
+.account-password-control input {
+  padding-right: 88px;
+}
+
+.account-password-toggle {
+  background: transparent;
+  border: 0;
+  color: #8f2d1d;
+  cursor: pointer;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 700;
+  min-height: 42px;
+  padding: 8px;
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.account-submit-button {
+  margin-top: 4px;
+  width: 100%;
+}
+
+.account-auth-footer {
+  color: var(--account-muted);
+  font-size: .78rem;
+  line-height: 1.5;
+  margin: 0;
+  text-align: center;
+}
+
+.account-inline-link {
+  background: transparent;
+  border: 0;
+  color: #8f2d1d;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 3px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .account-form-actions {
   align-items: center;
   display: flex;
