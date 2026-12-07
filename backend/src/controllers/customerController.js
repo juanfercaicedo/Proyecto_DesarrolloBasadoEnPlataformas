@@ -31,8 +31,9 @@ export function toCustomerOrderItem(detail) {
   const name = detail.producto_nombre_historico ??
     detail.producto?.nombre ??
     "Producto eliminado";
+  const wasDeleted = detail.id_producto === null || detail.producto === null;
   return {
-    name: detail.producto === null
+    name: wasDeleted
       ? `${name} (este producto fue eliminado por el administrador)`
       : name,
     quantity: detail.cantidad,

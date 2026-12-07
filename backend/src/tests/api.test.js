@@ -143,6 +143,7 @@ test("rechaza identificadores inválidos al eliminar productos", async () => {
 
 test("marca los productos eliminados en el historial sin perder el total", () => {
   assert.deepEqual(toCustomerOrderItem({
+    id_producto: null,
     producto: null,
     producto_nombre_historico: "La Brasa",
     cantidad: 2,

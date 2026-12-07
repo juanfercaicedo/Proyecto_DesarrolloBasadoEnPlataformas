@@ -271,7 +271,7 @@ export default class AdminPage extends Component {
       ...order,
       productSummary: order.detalles.map((detail) => {
         const name = detail.producto_nombre_historico ?? detail.producto?.nombre ?? 'Producto eliminado';
-        const deletedLabel = detail.producto === null
+        const deletedLabel = detail.id_producto === null || detail.producto === null
           ? ' (este producto fue eliminado por el administrador)'
           : '';
         return `${detail.cantidad} × ${name}${deletedLabel}`;
