@@ -7,6 +7,9 @@ import { pageTitle } from 'ember-page-title';
 import { on } from '@ember/modifier';
 import apiBaseUrl from '../utils/api-base-url';
 import { subscribeToCatalogUpdates } from '../utils/catalog-updates';
+import filterCatalogProducts, {
+  allCategoriesKey,
+} from '../utils/filter-catalog-products';
 import resolveApiImageUrl from '../utils/resolve-api-image-url';
 const customerSessionKey = 'brasa-viva-customer-session';
 const legacyCategoryFallback = [
@@ -39,17 +42,13 @@ function getCategoryKey(category) {
     : `name:${category.nombre_categoria}`;
 }
 
-function getProductCategoryKey(product) {
-  return Number.isSafeInteger(product.categoryId)
-    ? String(product.categoryId)
-    : `name:${product.category}`;
-}
-
 export default class HomePage extends Component {
   @tracked products = [];
   @tracked categories = [];
   @tracked cart = [];
   @tracked activeCategory = '';
+  @tracked searchQuery = '';
+  @tracked sortBy = 'featured';
   @tracked isLoading = true;
   @tracked catalogError = '';
   @tracked liveMessage = '';
@@ -87,9 +86,31 @@ export default class HomePage extends Component {
   }
 
   get visibleProducts() {
-    return this.products.filter(
-      (product) => getProductCategoryKey(product) === this.activeCategory,
+    return filterCatalogProducts(
+      this.products,
+      this.activeCategory,
+      this.searchQuery,
+      this.sortBy,
     );
+  }
+
+  get isAllCategoriesActive() {
+    return this.activeCategory === allCategoriesKey;
+  }
+
+  get hasActiveFilters() {
+    return (
+      Boolean(this.searchQuery) ||
+      this.sortBy !== 'featured' ||
+      !this.isAllCategoriesActive
+    );
+  }
+
+  get productResultCount() {
+    const count = this.visibleProducts.length;
+    const noun =
+      count === 1 ? 'producto encontrado' : 'productos encontrados';
+    return `${count} ${noun}`;
   }
 
   get categoryTabs() {
@@ -275,6 +296,7 @@ export default class HomePage extends Component {
         image: resolveApiImageUrl(product.image),
       }));
       if (
+        this.activeCategory !== allCategoriesKey &&
         !categories.some(
           (category) => getCategoryKey(category) === this.activeCategory,
         )
@@ -389,6 +411,23 @@ export default class HomePage extends Component {
   selectCategory(event) {
     this.activeCategory = event.currentTarget.dataset.category;
     this.liveMessage = `Categoría ${event.currentTarget.textContent.trim()} seleccionada.`;
+  }
+
+  @action
+  updateSearch(event) {
+    this.searchQuery = event.target.value;
+  }
+
+  @action
+  updateSort(event) {
+    this.sortBy = event.target.value;
+  }
+
+  @action
+  clearCatalogFilters() {
+    this.activeCategory = allCategoriesKey;
+    this.searchQuery = '';
+    this.sortBy = 'featured';
   }
 
   @action
@@ -845,6 +884,13 @@ export default class HomePage extends Component {
           role="group"
           aria-label="Filtrar productos por categoría"
         >
+          <button
+            class={{if this.isAllCategoriesActive "active"}}
+            type="button"
+            data-category="all"
+            aria-pressed={{if this.isAllCategoriesActive "true" "false"}}
+            {{on "click" this.selectCategory}}
+          >Todo el menú</button>
           {{#each this.categoryTabs key="key" as |category|}}
             <button
               class={{if category.isActive "active"}}
@@ -855,15 +901,56 @@ export default class HomePage extends Component {
             >{{category.nombre_categoria}}</button>
           {{/each}}
         </div>
+        <div class="catalog-filters">
+          <label class="catalog-filter-field">Buscar productos
+            <input
+              type="search"
+              value={{this.searchQuery}}
+              placeholder="Nombre o descripción"
+              autocomplete="off"
+              {{on "input" this.updateSearch}}
+            />
+          </label>
+          <label class="catalog-filter-field">Ordenar por
+            <select value={{this.sortBy}} {{on "change" this.updateSort}}>
+              <option value="featured">Recomendados</option>
+              <option value="name">Nombre (A-Z)</option>
+              <option value="price-ascending">Precio: menor a mayor</option>
+              <option value="price-descending">Precio: mayor a menor</option>
+            </select>
+          </label>
+          <button
+            class="catalog-clear-filters"
+            type="button"
+            disabled={{not this.hasActiveFilters}}
+            {{on "click" this.clearCatalogFilters}}
+          >Limpiar filtros</button>
+        </div>
+        {{#unless this.isLoading}}
+          {{#unless this.catalogError}}
+            <p class="catalog-result-count" role="status">
+              {{this.productResultCount}}
+            </p>
+          {{/unless}}
+        {{/unless}}
         {{#if this.isLoading}}<p class="category-empty" role="status">Cargando
             el menú…</p>{{/if}}
         {{#if this.catalogError}}<p
             class="category-empty"
             role="alert"
           >{{this.catalogError}}</p>{{/if}}
-        {{#if this.hasNoProducts}}<p class="category-empty" role="status">Aún no
-            hay productos en esta categoría.</p>{{/if}}
-        <div class="product-grid" aria-live="polite">
+        {{#if this.hasNoProducts}}
+          <p class="category-empty" role="status">
+            {{#if this.searchQuery}}
+              No encontramos productos que coincidan con "{{this.searchQuery}}".
+            {{else if this.isAllCategoriesActive}}
+              Aún no hay productos disponibles.
+            {{else}}
+              Aún no hay productos en esta categoría.
+            {{/if}}
+          </p>
+        {{/if}}
+        <div class="product-grid">
           {{#each this.visibleProducts key="name" as |product|}}
             <article class="product-card" data-product={{product.name}}>
               <div class="product-image"><img
