@@ -12,7 +12,7 @@ import filterCatalogProducts, {
 } from '../utils/filter-catalog-products';
 import resolveApiImageUrl from '../utils/resolve-api-image-url';
 const customerSessionKey = 'brasa-viva-customer-session';
-const catalogCacheKey = 'brasa-viva-public-catalog';
+const catalogCacheKey = 'brasa-viva-public-catalog-v2';
 const catalogCacheTtlMs = 5 * 60 * 1000;
 const legacyCategoryFallback = [
   'Hamburguesas',
@@ -240,6 +240,9 @@ export default class HomePage extends Component {
       typeof product.badge === 'string' &&
       (product.isOrderable === undefined ||
         typeof product.isOrderable === 'boolean') &&
+      (product.availabilityReason === undefined ||
+        product.availabilityReason === null ||
+        ['recipe', 'stock'].includes(product.availabilityReason)) &&
       ['', 'spicy', 'veggie'].includes(product.badgeClass),
     );
   }
@@ -332,11 +335,24 @@ export default class HomePage extends Component {
       throw new Error('Las categorías del catálogo tienen un formato inválido.');
     }
     this.categories = categories;
-    this.products = result.products.map((product) => ({
-      ...product,
-      image: resolveApiImageUrl(product.image),
-      isOrderable: product.isOrderable !== false,
-    }));
+    this.products = result.products.map((product) => {
+      const isOrderable = product.isOrderable !== false;
+      const availabilityReason = isOrderable
+        ? null
+        : product.availabilityReason || 'stock';
+      return {
+        ...product,
+        image: resolveApiImageUrl(product.image),
+        isOrderable,
+        availabilityReason,
+        availabilityMessage:
+          availabilityReason === 'recipe'
+            ? 'Configura la receta en Administración para habilitar pedidos.'
+            : availabilityReason === 'stock'
+              ? 'Agrega inventario vigente de sus ingredientes.'
+              : '',
+      };
+    });
     if (
       this.activeCategory !== allCategoriesKey &&
       !categories.some(
@@ -1023,7 +1039,7 @@ export default class HomePage extends Component {
                   class="tag {{product.badgeClass}}"
                 >{{if product.isOrderable product.badge "No disponible"}}</span></div>
               <div class="product-info"><div><h3>{{product.name}}</h3><p
-                  >{{product.description}}</p>{{#unless product.isOrderable}}<p class="product-unavailable-note">Temporalmente no disponible para pedidos.</p>{{/unless}}</div><strong
+                  >{{product.description}}</p>{{#unless product.isOrderable}}<p class="product-unavailable-note">{{product.availabilityMessage}}</p>{{/unless}}</div><strong
                   class="price"
                 >{{this.formatPrice product.price}}</strong></div>
               <button

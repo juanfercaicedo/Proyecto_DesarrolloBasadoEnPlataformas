@@ -27,23 +27,27 @@ export function toPublicProduct(
     categoryId: product.id_categoria,
     price: Math.round(Number(product.precio_venta_actual) * 100),
     category: product.categoria?.nombre_categoria,
-    isOrderable: canPrepareProduct(product, stockByIngredient),
+    ...getProductAvailability(product, stockByIngredient),
   };
 }
 
+export function getProductAvailability(product, stockByIngredient) {
+  if (!product.recetas?.length) {
+    return { isOrderable: false, availabilityReason: "recipe" };
+  }
+  const hasSufficientStock = product.recetas.every((recipe) => {
+    const availableMilli = Math.round(
+      Number(stockByIngredient.get(recipe.id_ingrediente) ?? 0) * 1000,
+    );
+    return availableMilli >= Math.round(Number(recipe.cantidad_necesaria) * 1000);
+  });
+  return hasSufficientStock
+    ? { isOrderable: true, availabilityReason: null }
+    : { isOrderable: false, availabilityReason: "stock" };
+}
+
 export function canPrepareProduct(product, stockByIngredient) {
-  return Boolean(
-    product.recetas?.length &&
-      product.recetas.every((recipe) => {
-        const availableMilli = Math.round(
-          Number(stockByIngredient.get(recipe.id_ingrediente) ?? 0) * 1000,
-        );
-        return (
-          availableMilli >=
-          Math.round(Number(recipe.cantidad_necesaria) * 1000)
-        );
-      }),
-  );
+  return getProductAvailability(product, stockByIngredient).isOrderable;
 }
 
 export async function listProducts() {

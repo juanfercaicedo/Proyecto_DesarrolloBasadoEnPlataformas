@@ -12,7 +12,7 @@ const [
   { parseIngredientFilter, parseLotFilters },
   { calculateCurrentStock },
   { consumeIngredientStock, createOrder },
-  { canPrepareProduct, toPublicProduct },
+  { canPrepareProduct, getProductAvailability, toPublicProduct },
   { findProductCatalogData },
   { detectProductImageMime, getProductImage, saveProductImage, MAX_PRODUCT_IMAGE_SIZE },
   { AppError },
@@ -765,20 +765,27 @@ test("completa los productos nuevos con una presentación pública predeterminad
   assert.equal(product.category, "Hamburguesas");
   assert.equal(product.badge, "Nuevo");
   assert.equal(product.isOrderable, false);
+  assert.equal(product.availabilityReason, "recipe");
   assert.match(product.image, /^https:\/\//);
   assert.equal(product.imageAlt, "Producto La Nueva de Brasa Viva");
-  assert.equal(
-    toPublicProduct(
-      {
-        ...product,
-        nombre: product.name,
-        precio_venta_actual: "14.50",
-        recetas: [{ id_ingrediente: 2, cantidad_necesaria: "1.000" }],
-      },
-      undefined,
+  const orderableProduct = toPublicProduct(
+    {
+      ...product,
+      nombre: product.name,
+      precio_venta_actual: "14.50",
+      recetas: [{ id_ingrediente: 2, cantidad_necesaria: "1.000" }],
+    },
+    undefined,
+    new Map([[2, "1.000"]]),
+  );
+  assert.equal(orderableProduct.isOrderable, true);
+  assert.equal(orderableProduct.availabilityReason, null);
+  assert.deepEqual(
+    getProductAvailability(
+      { recetas: [{ id_ingrediente: 2, cantidad_necesaria: "1.001" }] },
       new Map([[2, "1.000"]]),
-    ).isOrderable,
-    true,
+    ),
+    { isOrderable: false, availabilityReason: "stock" },
   );
   assert.equal(toPublicProduct({
     ...product,

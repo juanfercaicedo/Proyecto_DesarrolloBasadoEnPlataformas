@@ -15,8 +15,9 @@ categoría del menú.
 - La API ahora devuelve todos los productos habilitados y agrega `isOrderable`
   para indicar si la receta y el inventario vigente permiten venderlos.
 - La tienda muestra los productos aún no configurados con la etiqueta «No
-  disponible» y deshabilita su botón de pedido. Al completar la receta y el
-  inventario, la actualización normal del catálogo habilita el pedido.
+  disponible», explica si falta la receta o el stock y deshabilita su botón de
+  pedido. Al completar ambos, la actualización normal del catálogo habilita el
+  pedido.
 - La validación del carrito también descarta productos no disponibles.
 - El panel administrativo informa que se debe configurar la receta y el stock
   después de crear un producto.
