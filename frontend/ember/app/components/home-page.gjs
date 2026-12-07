@@ -12,6 +12,8 @@ import filterCatalogProducts, {
 } from '../utils/filter-catalog-products';
 import resolveApiImageUrl from '../utils/resolve-api-image-url';
 const customerSessionKey = 'brasa-viva-customer-session';
+const catalogCacheKey = 'brasa-viva-public-catalog';
+const catalogCacheTtlMs = 5 * 60 * 1000;
 const legacyCategoryFallback = [
   'Hamburguesas',
   'Acompañamientos',
@@ -81,6 +83,7 @@ export default class HomePage extends Component {
       this.loadProducts();
     });
     registerDestructor(this, unsubscribeCatalogUpdates);
+    this.restoreCachedCatalog();
     this.loadProducts();
     this.initializeCustomerSession();
   }
@@ -239,8 +242,120 @@ export default class HomePage extends Component {
     );
   }
 
+  restoreCachedCatalog() {
+    let cachedCatalog;
+    try {
+      cachedCatalog = window.localStorage.getItem(catalogCacheKey);
+    } catch (error) {
+      console.error('No se pudo leer el menú guardado.', error);
+      return;
+    }
+    if (!cachedCatalog) return;
+
+    try {
+      const { savedAt, result } = JSON.parse(cachedCatalog);
+      const age = Date.now() - savedAt;
+      if (!Number.isSafeInteger(savedAt) || age < 0 || age > catalogCacheTtlMs) {
+        this.removeCachedCatalog();
+        return;
+      }
+      this.applyCatalogResult(result);
+      this.isLoading = false;
+    } catch (error) {
+      console.error('No se pudo restaurar el menú guardado.', error);
+      this.removeCachedCatalog();
+    }
+  }
+
+  removeCachedCatalog() {
+    try {
+      window.localStorage.removeItem(catalogCacheKey);
+    } catch (error) {
+      console.error('No se pudo eliminar el menú guardado inválido.', error);
+    }
+  }
+
+  saveCatalogCache(result) {
+    try {
+      window.localStorage.setItem(
+        catalogCacheKey,
+        JSON.stringify({ savedAt: Date.now(), result }),
+      );
+    } catch (error) {
+      console.error('No se pudo guardar el menú para la próxima visita.', error);
+    }
+  }
+
+  applyCatalogResult(result) {
+    if (
+      !Array.isArray(result.products) ||
+      !result.products.every((product) => this.isValidProduct(product))
+    ) {
+      throw new Error('El catálogo tiene un formato inválido.');
+    }
+    const categories =
+      result.categories === undefined
+        ? Array.from(
+            new Map(
+              [
+                ...legacyCategoryFallback.map((name) => [
+                  name,
+                  { nombre_categoria: name },
+                ]),
+                ...result.products.map((product) => [
+                  product.category,
+                  { nombre_categoria: product.category },
+                ]),
+              ],
+            ).values(),
+          )
+        : result.categories;
+    if (
+      !Array.isArray(categories) ||
+      !categories.every(
+        (category) =>
+          category &&
+          typeof category.nombre_categoria === 'string' &&
+          category.nombre_categoria.trim() &&
+          (category.id_categoria === undefined ||
+            (Number.isSafeInteger(category.id_categoria) &&
+              category.id_categoria > 0)),
+      ) ||
+      !result.products.every((product) =>
+        categories.some(
+          (category) => category.nombre_categoria === product.category,
+        ),
+      )
+    ) {
+      throw new Error('Las categorías del catálogo tienen un formato inválido.');
+    }
+    this.categories = categories;
+    this.products = result.products.map((product) => ({
+      ...product,
+      image: resolveApiImageUrl(product.image),
+    }));
+    if (
+      this.activeCategory !== allCategoriesKey &&
+      !categories.some(
+        (category) => getCategoryKey(category) === this.activeCategory,
+      )
+    ) {
+      const defaultCategory =
+        categories.find(
+          (category) =>
+            getProductCategory({ category: category.nombre_categoria }) ===
+            'hamburguesas',
+        ) || categories[0];
+      this.activeCategory = defaultCategory
+        ? getCategoryKey(defaultCategory)
+        : '';
+    }
+    this.cart = this.restoreCart();
+    this.persistCart();
+  }
+
   async loadProducts() {
-    this.isLoading = true;
+    this.isLoading = this.products.length === 0;
     this.catalogError = '';
     try {
       const response = await fetch(`${apiBaseUrl}/products`);
@@ -248,75 +363,14 @@ export default class HomePage extends Component {
         throw new Error(`Error al cargar el catálogo: ${response.status}`);
       }
       const result = await this.readApiResponse(response);
-      if (
-        !Array.isArray(result.products) ||
-        !result.products.every((product) => this.isValidProduct(product))
-      ) {
-        throw new Error('El catálogo tiene un formato inválido.');
-      }
-      const categories =
-        result.categories === undefined
-          ? Array.from(
-              new Map(
-                [
-                  ...legacyCategoryFallback.map((name) => [
-                    name,
-                    { nombre_categoria: name },
-                  ]),
-                  ...result.products.map((product) => [
-                    product.category,
-                    { nombre_categoria: product.category },
-                  ]),
-                ],
-              ).values(),
-            )
-          : result.categories;
-      if (
-        !Array.isArray(categories) ||
-        !categories.every(
-          (category) =>
-            category &&
-            typeof category.nombre_categoria === 'string' &&
-            category.nombre_categoria.trim() &&
-            (category.id_categoria === undefined ||
-              (Number.isSafeInteger(category.id_categoria) &&
-                category.id_categoria > 0)),
-        ) ||
-        !result.products.every((product) =>
-          categories.some(
-            (category) => category.nombre_categoria === product.category,
-          ),
-        )
-      ) {
-        throw new Error('Las categorías del catálogo tienen un formato inválido.');
-      }
-      this.categories = categories;
-      this.products = result.products.map((product) => ({
-        ...product,
-        image: resolveApiImageUrl(product.image),
-      }));
-      if (
-        this.activeCategory !== allCategoriesKey &&
-        !categories.some(
-          (category) => getCategoryKey(category) === this.activeCategory,
-        )
-      ) {
-        const defaultCategory =
-          categories.find(
-            (category) =>
-              getProductCategory({ category: category.nombre_categoria }) ===
-              'hamburguesas',
-          ) || categories[0];
-        this.activeCategory = defaultCategory
-          ? getCategoryKey(defaultCategory)
-          : '';
-      }
-      this.cart = this.restoreCart();
-      this.persistCart();
+      this.applyCatalogResult(result);
+      this.saveCatalogCache(result);
     } catch (error) {
       console.error('No se pudo cargar el catálogo de productos.', error);
       this.catalogError =
-        'No fue posible cargar el menú. Recarga la página para intentarlo de nuevo.';
+        this.products.length > 0
+          ? 'No se pudo actualizar el menú; se muestra la última versión guardada.'
+          : 'No fue posible cargar el menú. Recarga la página para intentarlo de nuevo.';
       this.liveMessage = this.catalogError;
     } finally {
       this.isLoading = false;

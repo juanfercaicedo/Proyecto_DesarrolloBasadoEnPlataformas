@@ -166,6 +166,7 @@ model LoteIngrediente {
   @@index([id_ingrediente])
   @@index([id_usuario_admin])
   @@index([fecha_vencimiento])
+  @@index([fecha_vencimiento, id_ingrediente])
   @@map("LOTE_INGREDIENTE")
 }
 

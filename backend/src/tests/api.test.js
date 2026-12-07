@@ -12,7 +12,8 @@ const [
   { parseIngredientFilter, parseLotFilters },
   { calculateCurrentStock },
   { consumeIngredientStock, createOrder },
-  { toPublicProduct },
+  { canPrepareProduct, toPublicProduct },
+  { findProductCatalogData },
   { detectProductImageMime, getProductImage, saveProductImage, MAX_PRODUCT_IMAGE_SIZE },
   { AppError },
   { errorHandler },
@@ -26,6 +27,7 @@ const [
   import("../controllers/inventoryController.js"),
   import("../services/orderService.js"),
   import("../services/productService.js"),
+  import("../repositories/productRepository.js"),
   import("../services/productImageService.js"),
   import("../errors/AppError.js"),
   import("../middlewares/errorHandler.js"),
@@ -44,6 +46,58 @@ after(async () => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
   await prisma.$disconnect();
+});
+
+test("agrega el inventario vigente al consultar el catálogo", async () => {
+  let productQuery;
+  let stockQuery;
+  const products = [{ id_producto: 1, recetas: [] }];
+  const database = {
+    producto: {
+      findMany: async (query) => {
+        productQuery = query;
+        return products;
+      },
+    },
+    loteIngrediente: {
+      groupBy: async (query) => {
+        stockQuery = query;
+        return [{ id_ingrediente: 8, _sum: { cantidad_disponible: "3.000" } }];
+      },
+    },
+  };
+
+  const result = await findProductCatalogData(database);
+
+  assert.deepEqual(result.products, products);
+  assert.equal(result.stockByIngredient.get(8), "3.000");
+  assert.deepEqual(productQuery.where, { disponible: true });
+  assert.deepEqual(productQuery.select.recetas.select, {
+    id_ingrediente: true,
+    cantidad_necesaria: true,
+  });
+  assert.deepEqual(stockQuery.by, ["id_ingrediente"]);
+  assert.deepEqual(stockQuery.where.cantidad_disponible, { gt: 0 });
+  assert.equal(stockQuery.where.fecha_vencimiento.gte.getUTCHours(), 0);
+});
+
+test("determina la disponibilidad con cantidades agregadas y sin recetas no vendibles", () => {
+  const product = {
+    recetas: [
+      { id_ingrediente: 1, cantidad_necesaria: "1.250" },
+      { id_ingrediente: 2, cantidad_necesaria: "0.500" },
+    ],
+  };
+
+  assert.equal(
+    canPrepareProduct(product, new Map([[1, "2.000"], [2, "0.500"]])),
+    true,
+  );
+  assert.equal(
+    canPrepareProduct(product, new Map([[1, "2.000"], [2, "0.499"]])),
+    false,
+  );
+  assert.equal(canPrepareProduct({ recetas: [] }, new Map()), false);
 });
 
 test("expone el estado de salud sin requerir una base de datos", async () => {

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { findAvailableProducts } from "../repositories/productRepository.js";
+import { findProductCatalogData } from "../repositories/productRepository.js";
 
 const catalogPath = fileURLToPath(
   new URL("../../../frontend/src/assets/data/hamburguesas.json", import.meta.url),
@@ -26,24 +26,26 @@ export function toPublicProduct(product, catalogEntry) {
   };
 }
 
+export function canPrepareProduct(product, stockByIngredient) {
+  return product.recetas.length > 0 && product.recetas.every((recipe) => {
+    const availableMilli = Math.round(
+      Number(stockByIngredient.get(recipe.id_ingrediente) ?? 0) * 1000,
+    );
+    return availableMilli >= Math.round(Number(recipe.cantidad_necesaria) * 1000);
+  });
+}
+
 export async function listProducts() {
-  const [catalog, products] = await Promise.all([
+  const [catalog, catalogData] = await Promise.all([
     readFile(catalogPath, "utf8").then(JSON.parse),
-    findAvailableProducts(),
+    findProductCatalogData(),
   ]);
+  const { products, stockByIngredient } = catalogData;
   const catalogByName = new Map(catalog.map((entry) => [entry.name, entry]));
 
   return products.flatMap((product) => {
     const entry = catalogByName.get(product.nombre);
-    if (!product || !product.recetas.length) return [];
-    const canPrepare = product.recetas.every((recipe) => {
-      const availableMilli = recipe.ingrediente.lotes.reduce(
-        (sum, lot) => sum + Math.round(Number(lot.cantidad_disponible) * 1000),
-        0,
-      );
-      return availableMilli >= Math.round(Number(recipe.cantidad_necesaria) * 1000);
-    });
-    if (!canPrepare) return [];
+    if (!canPrepareProduct(product, stockByIngredient)) return [];
 
     return [toPublicProduct(product, entry)];
   });
