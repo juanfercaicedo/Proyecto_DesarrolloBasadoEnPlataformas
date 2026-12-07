@@ -919,6 +919,20 @@ export default class AdminPage extends Component {
   }
 
   @action
+  async deleteProduct(product) {
+    if (!window.confirm(`¿Eliminar permanentemente “${product.nombre}”? Si tiene historial de pedidos, no se podrá eliminar; retíralo del menú para conservar las ventas.`)) return;
+    try {
+      await this.request(`/products/manage/${product.id_producto}`, { method: 'DELETE' });
+      this.products = this.products.filter((item) => item.id_producto !== product.id_producto);
+      this.lookups = { ...this.lookups, products: this.products };
+      notifyCatalogUpdated();
+      this.showNotice('Producto eliminado permanentemente.');
+    } catch (error) {
+      this.showNotice(this.connectionMessage(error), true);
+    }
+  }
+
+  @action
   async deleteLot(lot) {
     if (!window.confirm(`¿Eliminar el lote ${lot.codigo_lote}?`)) return;
     try {
@@ -1121,7 +1135,7 @@ export default class AdminPage extends Component {
                         <td>{{this.formatCurrency product.precio_venta_actual}}</td>
                         <td>{{product.etiqueta}} · {{if product.duracion_etiqueta_dias product.duracion_etiqueta_dias "—"}} días</td>
                         <td>{{if product.disponible "Disponible" "Retirado"}}</td>
-                        <td class="admin-row-actions"><button type="button" {{on "click" (fn this.editProduct product)}}>Editar</button><button type="button" {{on "click" (fn this.retireProduct product)}} disabled={{not product.disponible}}>Retirar</button></td>
+                        <td class="admin-row-actions"><button type="button" {{on "click" (fn this.editProduct product)}}>Editar</button><button type="button" {{on "click" (fn this.retireProduct product)}} disabled={{not product.disponible}}>Retirar</button><button type="button" class="admin-row-danger" {{on "click" (fn this.deleteProduct product)}}>Eliminar</button></td>
                       </tr>
                     {{else}}
                       <tr><td colspan="6" class="admin-empty">No hay productos para mostrar.</td></tr>

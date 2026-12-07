@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { AppError } from "../errors/AppError.js";
+import { prisma } from "../database/prisma.js";
 import { findProductCatalogData } from "../repositories/productRepository.js";
 
 const catalogPath = fileURLToPath(
@@ -48,6 +50,50 @@ export function getProductAvailability(product, stockByIngredient) {
 
 export function canPrepareProduct(product, stockByIngredient) {
   return getProductAvailability(product, stockByIngredient).isOrderable;
+}
+
+export async function deleteProduct(id, database = prisma) {
+  const productId = Number(id);
+  if (!Number.isSafeInteger(productId) || productId < 1) {
+    throw new AppError(400, "El identificador del producto no es válido.");
+  }
+
+  try {
+    await database.$transaction(async (transaction) => {
+      const product = await transaction.producto.findUnique({
+        where: { id_producto: productId },
+        select: {
+          id_producto: true,
+          detallesPedido: { select: { id_detalle: true }, take: 1 },
+        },
+      });
+      if (!product) throw new AppError(404, "No se encontró el producto.");
+      if (product.detallesPedido.length > 0) {
+        throw new AppError(
+          409,
+          "No se puede eliminar un producto con historial de pedidos. Retíralo del menú para conservar las ventas.",
+        );
+      }
+
+      await transaction.receta.deleteMany({
+        where: { id_producto: productId },
+      });
+      await transaction.producto.delete({
+        where: { id_producto: productId },
+      });
+    });
+  } catch (error) {
+    if (error.code === "P2003") {
+      throw new AppError(
+        409,
+        "No se puede eliminar este producto porque tiene registros relacionados. Retíralo del menú para conservarlos.",
+      );
+    }
+    if (error.code === "P2025") {
+      throw new AppError(404, "No se encontró el producto.");
+    }
+    throw error;
+  }
 }
 
 export async function listProducts() {

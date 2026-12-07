@@ -1,5 +1,5 @@
 import { models } from "../models/index.js";
-import { listProducts } from "../services/productService.js";
+import { deleteProduct, listProducts } from "../services/productService.js";
 import { getProductImage, saveProductImage } from "../services/productImageService.js";
 import { prisma } from "../database/prisma.js";
 import { createResourceController } from "./resourceControllerFactory.js";
@@ -8,6 +8,14 @@ const resourceController = createResourceController(models.Producto);
 
 export const productsController = {
 	...resourceController,
+	remove: async (request, response, next) => {
+		try {
+			await deleteProduct(request.params.id);
+			response.status(204).end();
+		} catch (error) {
+			next(error);
+		}
+	},
 	listPublic: async (_request, response, next) => {
 		try {
 			const [products, categories] = await Promise.all([

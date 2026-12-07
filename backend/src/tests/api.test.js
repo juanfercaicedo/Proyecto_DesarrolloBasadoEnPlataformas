@@ -12,7 +12,7 @@ const [
   { parseIngredientFilter, parseLotFilters },
   { calculateCurrentStock },
   { consumeIngredientStock, createOrder },
-  { canPrepareProduct, getProductAvailability, toPublicProduct },
+  { canPrepareProduct, deleteProduct, getProductAvailability, toPublicProduct },
   { findProductCatalogData },
   { detectProductImageMime, getProductImage, saveProductImage, MAX_PRODUCT_IMAGE_SIZE },
   { AppError },
@@ -98,6 +98,54 @@ test("determina la disponibilidad con cantidades agregadas y sin recetas no vend
     false,
   );
   assert.equal(canPrepareProduct({ recetas: [] }, new Map()), false);
+});
+
+test("elimina recetas y productos sin historial en una transacción", async () => {
+  const operations = [];
+  const database = {
+    $transaction: async (run) => run({
+      producto: {
+        findUnique: async () => ({ id_producto: 12, detallesPedido: [] }),
+        delete: async ({ where }) => operations.push(["product", where.id_producto]),
+      },
+      receta: {
+        deleteMany: async ({ where }) => operations.push(["recipes", where.id_producto]),
+      },
+    }),
+  };
+
+  await deleteProduct(12, database);
+
+  assert.deepEqual(operations, [["recipes", 12], ["product", 12]]);
+});
+
+test("conserva los productos vinculados al historial de pedidos", async () => {
+  const database = {
+    $transaction: async (run) => run({
+      producto: {
+        findUnique: async () => ({
+          id_producto: 12,
+          detallesPedido: [{ id_detalle: 4 }],
+        }),
+        delete: async () => assert.fail("No debe eliminar el producto."),
+      },
+      receta: {
+        deleteMany: async () => assert.fail("No debe eliminar la receta."),
+      },
+    }),
+  };
+
+  await assert.rejects(deleteProduct(12, database), {
+    statusCode: 409,
+    message: /historial de pedidos/,
+  });
+});
+
+test("rechaza identificadores inválidos al eliminar productos", async () => {
+  await assert.rejects(deleteProduct("0"), {
+    statusCode: 400,
+    message: /identificador del producto/,
+  });
 });
 
 test("expone el estado de salud sin requerir una base de datos", async () => {
