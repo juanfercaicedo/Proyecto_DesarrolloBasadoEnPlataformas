@@ -531,13 +531,13 @@ export default class AccountPage extends Component {
               <small id="login-password-help" class="account-field-help">La contraseña distingue mayúsculas y minúsculas.</small>
               {{#if this.loginErrors.password}}<small id="login-password-error" class="account-field-error" aria-live="polite">{{this.loginErrors.password}}</small>{{/if}}
             </div>
-            <button class="admin-primary-button account-submit-button" type="submit" disabled={{this.isSaving}} aria-busy={{this.isSaving}}>
-              {{if this.isSaving "Ingresando…" "Entrar a mi cuenta"}}
-            </button>
             <p class="account-auth-footer">
               ¿Aún no tienes cuenta?
               <button type="button" class="account-inline-link" {{on "click" (fn this.setAuthMode "register")}}>Crear una cuenta</button>
             </p>
+            <button class="admin-primary-button account-submit-button account-submit-button-final" type="submit" disabled={{this.isSaving}} aria-busy={{this.isSaving}}>
+              {{if this.isSaving "Iniciando sesión…" "Iniciar sesión"}}
+            </button>
           </form>
         {{else}}
           <form

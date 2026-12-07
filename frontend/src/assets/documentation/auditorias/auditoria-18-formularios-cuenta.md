@@ -26,9 +26,10 @@
 - Se diferenciaron los campos con contenedores, etiquetas y estados de foco y
   error visibles; en el registro se agruparon los datos personales y los
   campos de seguridad.
-- La única acción para enviar el registro aparece debajo de todos los campos,
-  incluida la confirmación de contraseña. El botón final se destaca con mayor
-  altura y el texto «Crear Cuenta».
+- En ambos formularios, la acción para enviar aparece debajo de todos los
+  campos y es el último control del formulario. El inicio de sesión usa el
+  texto «Iniciar sesión» y el registro «Crear Cuenta»; ambos botones tienen
+  mayor altura para destacar la acción final.
 - Los datos de texto se recortan y el correo se normaliza antes de enviarlo.
   Las contraseñas no se recortan ni se cambian. La API sigue validando todo
   nuevamente y no depende de la validación del navegador.
