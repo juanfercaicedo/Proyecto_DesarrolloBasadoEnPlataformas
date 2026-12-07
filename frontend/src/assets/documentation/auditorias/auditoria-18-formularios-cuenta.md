@@ -30,6 +30,9 @@
   campos y es el último control del formulario. El inicio de sesión usa el
   texto «Iniciar sesión» y el registro «Crear Cuenta»; ambos botones tienen
   mayor altura para destacar la acción final.
+- Se definió el color primario dentro del tema de cuenta. Antes, los botones
+  heredaban texto blanco pero el fondo quedaba transparente porque la variable
+  de color solo estaba definida en el tema administrativo.
 - Los datos de texto se recortan y el correo se normaliza antes de enviarlo.
   Las contraseñas no se recortan ni se cambian. La API sigue validando todo
   nuevamente y no depende de la validación del navegador.

@@ -632,6 +632,7 @@
 }
 
 .ember-account {
+  --admin-red: #b63a24;
   --account-paper: #fffefa;
   --account-line: #ded8ce;
   --account-ink: #25231f;

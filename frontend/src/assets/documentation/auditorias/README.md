@@ -36,8 +36,8 @@ cada cambio.
   mensajes de validación por campo y confirmación de contraseña, y se puede
   mostrar u ocultar la contraseña. Los campos se distinguen visualmente y los
   datos personales se separan de los de seguridad. Los botones «Iniciar
-  sesión» y «Crear Cuenta» aparecen al final de sus respectivos formularios.
-  Las reglas coinciden con las que aplica la API.
+  sesión» y «Crear Cuenta» aparecen visibles al final de sus respectivos
+  formularios. Las reglas coinciden con las que aplica la API.
   [Auditoría 18](./auditoria-18-formularios-cuenta.md)
 
 ## Inventario y compras a proveedores
