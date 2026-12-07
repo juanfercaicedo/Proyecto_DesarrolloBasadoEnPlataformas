@@ -915,3 +915,21 @@ test("explica por qué no se puede eliminar un registro relacionado", async () =
     message: "No se puede eliminar este registro porque otros datos dependen de él.",
   });
 });
+
+test("explica que los proveedores con solicitudes asociadas no se pueden eliminar", async () => {
+  const service = createResourceService({
+    delegate: {
+      delete: async () => {
+        throw Object.assign(new Error("foreign key constraint"), { code: "P2003" });
+      },
+    },
+    idField: "id_proveedor",
+    fields: ["nombre"],
+    name: "Proveedor",
+  });
+
+  await assert.rejects(service.remove(1), {
+    statusCode: 409,
+    message: "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",
+  });
+});

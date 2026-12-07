@@ -9,6 +9,7 @@ export default class ResourceEditor extends Component {
   @tracked editingId = null;
   @tracked values = {};
   @tracked error = '';
+  @tracked deleteError = '';
 
   get fields() {
     return this.args.config.fields.map((field) => {
@@ -69,6 +70,7 @@ export default class ResourceEditor extends Component {
     this.editingId = null;
     this.values = {};
     this.error = '';
+    this.deleteError = '';
     this.isOpen = true;
   }
 
@@ -82,6 +84,7 @@ export default class ResourceEditor extends Component {
       return [field.key, value ?? field.default ?? ''];
     }));
     this.error = '';
+    this.deleteError = '';
     this.isOpen = true;
   }
 
@@ -137,10 +140,11 @@ export default class ResourceEditor extends Component {
   async remove(row) {
     const id = row[this.args.config.idField];
     if (!window.confirm(`¿Eliminar el registro ${id}?`)) return;
+    this.deleteError = '';
     try {
       await this.args.onDelete(this.args.config.key, id);
     } catch (error) {
-      this.error = error.message;
+      this.deleteError = error.message;
     }
   }
 
@@ -195,6 +199,7 @@ export default class ResourceEditor extends Component {
       <div><p class="admin-kicker">Administración</p><h1>{{@config.title}}</h1></div>
       <div class="admin-resource-actions"><button type="button" class="admin-primary-button" {{on "click" this.openCreate}}>Añadir</button><button type="button" class="admin-quiet-button" {{on "click" @onReload}}>Actualizar</button></div>
     </div>
+    {{#if this.deleteError}}<p class="resource-error" role="alert">{{this.deleteError}}</p>{{/if}}
     {{#if this.isOpen}}
       <form class="ember-admin-form" {{on "submit" this.submit}}>
         <h2>{{if this.editingId "Editar registro" "Nuevo registro"}}</h2>

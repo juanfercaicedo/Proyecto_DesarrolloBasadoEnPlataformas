@@ -1,5 +1,5 @@
-import "dotenv/config";
 import bcrypt from "bcryptjs";
+import "dotenv/config";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { prisma } from "./prisma.js";
@@ -177,7 +177,7 @@ try {
           id_ingrediente: ingredient.id_ingrediente,
           cantidad_necesaria: quantity,
         },
-        update: {},
+        update: { cantidad_necesaria: quantity },
       });
     }
   }

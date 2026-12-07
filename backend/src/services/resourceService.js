@@ -206,6 +206,12 @@ export function createResourceService({ delegate, idField, fields, name }) {
       } catch (error) {
         if (error.code === "P2025") throw new AppError(404, "No se encontró el registro.");
         if (error.code === "P2003") {
+          if (name === "Proveedor") {
+            throw new AppError(
+              409,
+              "No se puede eliminar este proveedor porque tiene solicitudes de compra asociadas; se conserva para mantener ese historial.",
+            );
+          }
           throw new AppError(409, "No se puede eliminar este registro porque otros datos dependen de él.");
         }
         throw error;

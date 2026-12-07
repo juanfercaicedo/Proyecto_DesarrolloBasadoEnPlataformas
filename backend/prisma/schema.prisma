@@ -27,7 +27,7 @@ model Usuario {
   telefono             String?              @db.VarChar(20)
   rol                  Rol                  @relation(fields: [id_rol], references: [id_rol])
   rolesUsuario         UsuarioRol[]
-  supervisor           Usuario?             @relation("JerarquiaUsuarios", fields: [id_supervisor], references: [id_usuario])
+  supervisor           Usuario?             @relation("JerarquiaUsuarios", fields: [id_supervisor], references: [id_usuario], onDelete: SetNull)
   subordinados         Usuario[]            @relation("JerarquiaUsuarios")
   productosAdmin       Producto[]           @relation("AdministraProducto")
   lotesRegistrados     LoteIngrediente[]    @relation("RegistraLote")
@@ -93,7 +93,7 @@ model CategoriaProducto {
 model Producto {
   id_producto            Int               @id @default(autoincrement())
   id_categoria           Int
-  id_usuario_admin       Int
+  id_usuario_admin       Int?
   nombre                 String            @unique @db.VarChar(120)
   precio_venta_actual    Decimal           @db.Decimal(10, 2)
   disponible             Boolean           @default(true)
@@ -105,7 +105,7 @@ model Producto {
   duracion_etiqueta_dias Int?
   fecha_etiqueta_fin     DateTime?         @db.Timestamp(0)
   categoria              CategoriaProducto @relation(fields: [id_categoria], references: [id_categoria])
-  administrador          Usuario           @relation("AdministraProducto", fields: [id_usuario_admin], references: [id_usuario])
+  administrador          Usuario?          @relation("AdministraProducto", fields: [id_usuario_admin], references: [id_usuario], onDelete: SetNull)
   imagenArchivo          ProductoImagen?
   recetas                Receta[]
   detallesPedido         DetallePedido[]
@@ -154,14 +154,14 @@ model Proveedor {
 model LoteIngrediente {
   id_lote             Int         @id @default(autoincrement())
   id_ingrediente      Int
-  id_usuario_admin    Int
+  id_usuario_admin    Int?
   codigo_lote         String      @unique @db.VarChar(80)
   fecha_ingreso       DateTime    @db.Timestamp(0)
   fecha_vencimiento   DateTime    @db.Date
   cantidad_inicial    Decimal     @db.Decimal(10, 3)
   cantidad_disponible Decimal     @db.Decimal(10, 3)
   ingrediente         Ingrediente @relation(fields: [id_ingrediente], references: [id_ingrediente])
-  administrador       Usuario     @relation("RegistraLote", fields: [id_usuario_admin], references: [id_usuario])
+  administrador       Usuario?    @relation("RegistraLote", fields: [id_usuario_admin], references: [id_usuario], onDelete: SetNull)
 
   @@index([id_ingrediente])
   @@index([id_usuario_admin])
@@ -174,7 +174,7 @@ model SolicitudProveedor {
   id_solicitud     Int         @id @default(autoincrement())
   id_proveedor     Int
   id_ingrediente   Int
-  id_usuario_admin Int
+  id_usuario_admin Int?
   cantidad         Decimal     @db.Decimal(10, 3)
   unidad_medida    String?     @db.VarChar(30)
   estado           String      @default("Pendiente") @db.VarChar(20)
@@ -182,7 +182,7 @@ model SolicitudProveedor {
   fecha_recepcion  DateTime?   @db.Timestamp(0)
   proveedor        Proveedor   @relation(fields: [id_proveedor], references: [id_proveedor])
   ingrediente      Ingrediente @relation(fields: [id_ingrediente], references: [id_ingrediente])
-  administrador    Usuario     @relation("RegistraSolicitudProveedor", fields: [id_usuario_admin], references: [id_usuario])
+  administrador    Usuario?    @relation("RegistraSolicitudProveedor", fields: [id_usuario_admin], references: [id_usuario], onDelete: SetNull)
 
   @@index([id_proveedor])
   @@index([id_ingrediente])
@@ -222,14 +222,14 @@ model EstadoPedido {
 
 model Pedido {
   id_pedido         Int             @id @default(autoincrement())
-  id_usuario        Int
+  id_usuario        Int?
   id_cuenta_cliente Int?
   id_tipo_pedido    Int
   id_estado_pedido  Int
   fecha_hora        DateTime        @default(now()) @db.Timestamp(0)
   total             Decimal         @db.Decimal(10, 2)
   direccion_entrega String?         @db.VarChar(255)
-  cliente           Usuario         @relation(fields: [id_usuario], references: [id_usuario])
+  cliente           Usuario?        @relation(fields: [id_usuario], references: [id_usuario], onDelete: SetNull)
   cuentaCliente     CuentaCliente?  @relation(fields: [id_cuenta_cliente], references: [id_cuenta_cliente], onDelete: SetNull)
   tipo              TipoPedido      @relation(fields: [id_tipo_pedido], references: [id_tipo_pedido])
   estado            EstadoPedido    @relation(fields: [id_estado_pedido], references: [id_estado_pedido])
@@ -247,13 +247,13 @@ model Pedido {
 }
 
 model DetallePedido {
-  id_detalle                Int      @id @default(autoincrement())
+  id_detalle                Int       @id @default(autoincrement())
   id_pedido                 Int
   id_producto               Int?
-  producto_nombre_historico String?  @db.VarChar(120)
+  producto_nombre_historico String?   @db.VarChar(120)
   cantidad                  Int
-  precio_unitario_historico Decimal  @db.Decimal(10, 2)
-  pedido                    Pedido   @relation(fields: [id_pedido], references: [id_pedido])
+  precio_unitario_historico Decimal   @db.Decimal(10, 2)
+  pedido                    Pedido    @relation(fields: [id_pedido], references: [id_pedido])
   producto                  Producto? @relation(fields: [id_producto], references: [id_producto], onDelete: SetNull)
 
   @@index([id_pedido])
@@ -279,7 +279,7 @@ model Pago {
   fecha_pago       DateTime   @default(now()) @db.Timestamp(0)
   pedido           Pedido     @relation(fields: [id_pedido], references: [id_pedido])
   metodo           MetodoPago @relation(fields: [id_metodo_pago], references: [id_metodo_pago])
-  administrador    Usuario?   @relation("ValidaPago", fields: [id_usuario_admin], references: [id_usuario])
+  administrador    Usuario?   @relation("ValidaPago", fields: [id_usuario_admin], references: [id_usuario], onDelete: SetNull)
 
   @@index([id_metodo_pago])
   @@index([id_usuario_admin])
@@ -315,7 +315,7 @@ model OrdenSalida {
   id_estado_orden     Int
   fecha_despacho      DateTime?   @db.Timestamp(0)
   pedido              Pedido      @relation(fields: [id_pedido], references: [id_pedido])
-  despachador         Usuario?    @relation("DespachaOrden", fields: [id_usuario_despacha], references: [id_usuario])
+  despachador         Usuario?    @relation("DespachaOrden", fields: [id_usuario_despacha], references: [id_usuario], onDelete: SetNull)
   estado              EstadoOrden @relation(fields: [id_estado_orden], references: [id_estado_orden])
 
   @@index([id_usuario_despacha])
