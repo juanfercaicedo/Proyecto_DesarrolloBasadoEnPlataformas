@@ -226,7 +226,7 @@ export const customerController = {
           mode: order.tipo.descripcion,
           status: order.estado.descripcion,
           items: order.detalles.map((detail) => ({
-            name: detail.producto.nombre,
+            name: detail.producto_nombre_historico ?? detail.producto?.nombre ?? "Producto eliminado",
             quantity: detail.cantidad,
             unitPrice: Number(detail.precio_unitario_historico),
           })),

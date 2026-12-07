@@ -100,13 +100,16 @@ test("determina la disponibilidad con cantidades agregadas y sin recetas no vend
   assert.equal(canPrepareProduct({ recetas: [] }, new Map()), false);
 });
 
-test("elimina recetas y productos sin historial en una transacción", async () => {
+test("elimina el producto y conserva su nombre en el historial de pedidos", async () => {
   const operations = [];
   const database = {
     $transaction: async (run) => run({
       producto: {
-        findUnique: async () => ({ id_producto: 12, detallesPedido: [] }),
+        findUnique: async () => ({ id_producto: 12, nombre: "La Brasa" }),
         delete: async ({ where }) => operations.push(["product", where.id_producto]),
+      },
+      detallePedido: {
+        updateMany: async (args) => operations.push(["details", args]),
       },
       receta: {
         deleteMany: async ({ where }) => operations.push(["recipes", where.id_producto]),
@@ -116,29 +119,18 @@ test("elimina recetas y productos sin historial en una transacción", async () =
 
   await deleteProduct(12, database);
 
-  assert.deepEqual(operations, [["recipes", 12], ["product", 12]]);
-});
-
-test("conserva los productos vinculados al historial de pedidos", async () => {
-  const database = {
-    $transaction: async (run) => run({
-      producto: {
-        findUnique: async () => ({
-          id_producto: 12,
-          detallesPedido: [{ id_detalle: 4 }],
-        }),
-        delete: async () => assert.fail("No debe eliminar el producto."),
-      },
-      receta: {
-        deleteMany: async () => assert.fail("No debe eliminar la receta."),
-      },
-    }),
-  };
-
-  await assert.rejects(deleteProduct(12, database), {
-    statusCode: 409,
-    message: /historial de pedidos/,
-  });
+  assert.deepEqual(operations, [
+    ["details", {
+      where: { id_producto: 12, producto_nombre_historico: null },
+      data: { producto_nombre_historico: "La Brasa" },
+    }],
+    ["details", {
+      where: { id_producto: 12 },
+      data: { id_producto: null },
+    }],
+    ["recipes", 12],
+    ["product", 12],
+  ]);
 });
 
 test("rechaza identificadores inválidos al eliminar productos", async () => {
@@ -191,6 +183,9 @@ test("registra las entidades administrativas y las relaciones Prisma del pedido"
   const pedido = Prisma.dmmf.datamodel.models.find((model) => model.name === "Pedido");
   const relations = pedido.fields.filter((field) => field.kind === "object").map((field) => field.name);
   assert.deepEqual(relations, ["cliente", "cuentaCliente", "tipo", "estado", "detalles", "pago", "factura", "ordenSalida"]);
+  const detail = Prisma.dmmf.datamodel.models.find((model) => model.name === "DetallePedido");
+  assert.equal(detail.fields.find((field) => field.name === "id_producto").isRequired, false);
+  assert.equal(detail.fields.find((field) => field.name === "producto").isRequired, false);
   assert.equal(models.Usuario.fields.includes("contrasena_hash"), true);
 });
 

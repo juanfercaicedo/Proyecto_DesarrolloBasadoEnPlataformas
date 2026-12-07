@@ -222,6 +222,7 @@ export async function createOrder(payload, customerSession = null) {
       const unitPrice = Math.round(Number(product.precio_venta_actual) * 100) + item.extra;
       details.push({
         id_producto: product.id_producto,
+        producto_nombre_historico: product.nombre,
         cantidad: item.quantity,
         precio_unitario_historico: (unitPrice / 100).toFixed(2),
         subtotal: unitPrice * item.quantity,

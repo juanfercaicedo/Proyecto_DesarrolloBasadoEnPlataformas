@@ -249,11 +249,12 @@ model Pedido {
 model DetallePedido {
   id_detalle                Int      @id @default(autoincrement())
   id_pedido                 Int
-  id_producto               Int
+  id_producto               Int?
+  producto_nombre_historico String?  @db.VarChar(120)
   cantidad                  Int
   precio_unitario_historico Decimal  @db.Decimal(10, 2)
   pedido                    Pedido   @relation(fields: [id_pedido], references: [id_pedido])
-  producto                  Producto @relation(fields: [id_producto], references: [id_producto])
+  producto                  Producto? @relation(fields: [id_producto], references: [id_producto], onDelete: SetNull)
 
   @@index([id_pedido])
   @@index([id_producto])

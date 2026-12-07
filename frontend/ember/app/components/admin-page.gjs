@@ -269,7 +269,7 @@ export default class AdminPage extends Component {
   get orderRows() {
     return this.orders.map((order) => ({
       ...order,
-      productSummary: order.detalles.map((detail) => `${detail.cantidad} × ${detail.producto.nombre}`).join(', '),
+      productSummary: order.detalles.map((detail) => `${detail.cantidad} × ${detail.producto_nombre_historico ?? detail.producto?.nombre ?? 'Producto eliminado'}`).join(', '),
       statuses: this.statuses.map((status) => ({
         ...status,
         selected: String(status.id_estado_pedido) === String(
@@ -920,13 +920,13 @@ export default class AdminPage extends Component {
 
   @action
   async deleteProduct(product) {
-    if (!window.confirm(`¿Eliminar permanentemente “${product.nombre}”? Si tiene historial de pedidos, no se podrá eliminar; retíralo del menú para conservar las ventas.`)) return;
+    if (!window.confirm(`¿Eliminar permanentemente “${product.nombre}”? El producto desaparecerá del menú y de esta lista; los pedidos anteriores conservarán su nombre y total.`)) return;
     try {
       await this.request(`/products/manage/${product.id_producto}`, { method: 'DELETE' });
       this.products = this.products.filter((item) => item.id_producto !== product.id_producto);
       this.lookups = { ...this.lookups, products: this.products };
       notifyCatalogUpdated();
-      this.showNotice('Producto eliminado permanentemente.');
+      this.showNotice('Producto eliminado. Se conservó el historial de pedidos.');
     } catch (error) {
       this.showNotice(this.connectionMessage(error), true);
     }

@@ -62,19 +62,20 @@ export async function deleteProduct(id, database = prisma) {
     await database.$transaction(async (transaction) => {
       const product = await transaction.producto.findUnique({
         where: { id_producto: productId },
-        select: {
-          id_producto: true,
-          detallesPedido: { select: { id_detalle: true }, take: 1 },
-        },
+        select: { id_producto: true, nombre: true },
       });
       if (!product) throw new AppError(404, "No se encontró el producto.");
-      if (product.detallesPedido.length > 0) {
-        throw new AppError(
-          409,
-          "No se puede eliminar un producto con historial de pedidos. Retíralo del menú para conservar las ventas.",
-        );
-      }
 
+      await transaction.detallePedido.updateMany({
+        where: { id_producto: productId, producto_nombre_historico: null },
+        data: { producto_nombre_historico: product.nombre },
+      });
+      await transaction.detallePedido.updateMany({
+        where: { id_producto: productId },
+        data: {
+          id_producto: null,
+        },
+      });
       await transaction.receta.deleteMany({
         where: { id_producto: productId },
       });
@@ -86,7 +87,7 @@ export async function deleteProduct(id, database = prisma) {
     if (error.code === "P2003") {
       throw new AppError(
         409,
-        "No se puede eliminar este producto porque tiene registros relacionados. Retíralo del menú para conservarlos.",
+        "No se puede eliminar este producto porque todavía tiene registros relacionados.",
       );
     }
     if (error.code === "P2025") {
