@@ -865,6 +865,10 @@
   width: 100%;
 }
 
+.account-submit-button-final {
+  min-height: 54px;
+}
+
 .account-auth-footer {
   color: var(--account-muted);
   font-size: .78rem;
