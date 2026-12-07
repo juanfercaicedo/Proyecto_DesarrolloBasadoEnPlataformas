@@ -34,8 +34,9 @@ cada cambio.
   [Auditoría 7](./auditoria-07-respuestas-api.md)
 - **Acceso y creación de cuenta:** se separaron los formularios, se agregaron
   mensajes de validación por campo y confirmación de contraseña, y se puede
-  mostrar u ocultar la contraseña. Las reglas coinciden con las que aplica la
-  API. [Auditoría 18](./auditoria-18-formularios-cuenta.md)
+  mostrar u ocultar la contraseña. Los campos se distinguen visualmente y los
+  datos personales se separan de los de seguridad. Las reglas coinciden con
+  las que aplica la API. [Auditoría 18](./auditoria-18-formularios-cuenta.md)
 
 ## Inventario y compras a proveedores
 

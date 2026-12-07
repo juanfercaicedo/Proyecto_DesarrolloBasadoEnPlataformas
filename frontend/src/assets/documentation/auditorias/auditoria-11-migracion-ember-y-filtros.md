@@ -46,5 +46,6 @@ Ejecutar `npm run build --prefix frontend/ember` y `npm test --prefix
 frontend/ember` en un entorno con Node.js 20.19 o posterior antes de publicar.
 
 La experiencia y validación de los formularios de inicio de sesión y registro
-se mejoraron después de esta auditoría; el detalle está en la
+se mejoraron después de esta auditoría, incluyendo la diferenciación visual
+entre campos; el detalle está en la
 [Auditoría 18](./auditoria-18-formularios-cuenta.md).

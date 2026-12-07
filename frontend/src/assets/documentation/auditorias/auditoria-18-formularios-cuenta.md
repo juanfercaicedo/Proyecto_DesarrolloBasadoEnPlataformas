@@ -23,6 +23,9 @@
 - Se agregaron confirmación de contraseña, botones para mostrar u ocultar los
   campos de contraseña, mensajes junto a cada campo y foco automático en el
   primer campo inválido.
+- Se diferenciaron los campos con contenedores, etiquetas y estados de foco y
+  error visibles; en el registro se agruparon los datos personales y los
+  campos de seguridad.
 - Los datos de texto se recortan y el correo se normaliza antes de enviarlo.
   Las contraseñas no se recortan ni se cambian. La API sigue validando todo
   nuevamente y no depende de la validación del navegador.

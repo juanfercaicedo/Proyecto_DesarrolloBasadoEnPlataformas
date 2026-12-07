@@ -483,8 +483,8 @@ export default class AccountPage extends Component {
           >
             <p class="admin-kicker">Bienvenido de vuelta</p>
             <h2>Iniciar sesión</h2>
-            <p class="account-form-description">Ingresa para consultar tus pedidos y guardar tus direcciones.</p>
-            <div class="admin-field">
+            <p class="account-form-description">Todos los campos son obligatorios. Ingresa para consultar tus pedidos y guardar tus direcciones.</p>
+            <div class={{if this.loginErrors.email "admin-field has-error" "admin-field"}}>
               <label for="login-email">Correo electrónico</label>
               <input
                 id="login-email"
@@ -504,7 +504,7 @@ export default class AccountPage extends Component {
               <small id="login-email-help" class="account-field-help">Usa el correo asociado a tu cuenta.</small>
               {{#if this.loginErrors.email}}<small id="login-email-error" class="account-field-error" aria-live="polite">{{this.loginErrors.email}}</small>{{/if}}
             </div>
-            <div class="admin-field">
+            <div class={{if this.loginErrors.password "admin-field has-error" "admin-field"}}>
               <label for="login-password">Contraseña</label>
               <span class="account-password-control">
                 <input
@@ -548,8 +548,9 @@ export default class AccountPage extends Component {
           >
             <p class="admin-kicker">Para tus próximas compras</p>
             <h2>Crear cuenta</h2>
-            <p class="account-form-description">Completa tus datos para guardar direcciones y consultar pedidos.</p>
-            <div class="admin-field">
+            <p class="account-form-description">Todos los campos son obligatorios. Completa tus datos para guardar direcciones y consultar pedidos.</p>
+            <h3 class="account-fieldset-title">Tus datos</h3>
+            <div class={{if this.registerErrors.name "admin-field has-error" "admin-field"}}>
               <label for="register-name">Nombres</label>
               <input
                 id="register-name"
@@ -568,7 +569,7 @@ export default class AccountPage extends Component {
               <small id="register-name-help" class="account-field-help">Entre 2 y 100 caracteres.</small>
               {{#if this.registerErrors.name}}<small id="register-name-error" class="account-field-error" aria-live="polite">{{this.registerErrors.name}}</small>{{/if}}
             </div>
-            <div class="admin-field">
+            <div class={{if this.registerErrors.surname "admin-field has-error" "admin-field"}}>
               <label for="register-surname">Apellidos</label>
               <input
                 id="register-surname"
@@ -587,7 +588,7 @@ export default class AccountPage extends Component {
               <small id="register-surname-help" class="account-field-help">Entre 2 y 100 caracteres.</small>
               {{#if this.registerErrors.surname}}<small id="register-surname-error" class="account-field-error" aria-live="polite">{{this.registerErrors.surname}}</small>{{/if}}
             </div>
-            <div class="admin-field">
+            <div class={{if this.registerErrors.email "admin-field has-error" "admin-field"}}>
               <label for="register-email">Correo electrónico</label>
               <input
                 id="register-email"
@@ -607,7 +608,7 @@ export default class AccountPage extends Component {
               <small id="register-email-help" class="account-field-help">Debe tener un formato válido y no superar 254 caracteres.</small>
               {{#if this.registerErrors.email}}<small id="register-email-error" class="account-field-error" aria-live="polite">{{this.registerErrors.email}}</small>{{/if}}
             </div>
-            <div class="admin-field">
+            <div class={{if this.registerErrors.phone "admin-field has-error" "admin-field"}}>
               <label for="register-phone">Teléfono</label>
               <input
                 id="register-phone"
@@ -629,7 +630,8 @@ export default class AccountPage extends Component {
               <small id="register-phone-help" class="account-field-help">Escribe entre 7 y 15 dígitos, sin espacios ni guiones.</small>
               {{#if this.registerErrors.phone}}<small id="register-phone-error" class="account-field-error" aria-live="polite">{{this.registerErrors.phone}}</small>{{/if}}
             </div>
-            <div class="admin-field">
+            <h3 class="account-fieldset-title">Seguridad de tu cuenta</h3>
+            <div class={{if this.registerErrors.password "admin-field has-error" "admin-field"}}>
               <label for="register-password">Contraseña</label>
               <span class="account-password-control">
                 <input
@@ -656,7 +658,7 @@ export default class AccountPage extends Component {
               <small id="register-password-help" class="account-field-help">Usa al menos 12 caracteres. El límite es 72 bytes UTF-8.</small>
               {{#if this.registerErrors.password}}<small id="register-password-error" class="account-field-error" aria-live="polite">{{this.registerErrors.password}}</small>{{/if}}
             </div>
-            <div class="admin-field">
+            <div class={{if this.registerErrors.passwordConfirmation "admin-field has-error" "admin-field"}}>
               <label for="register-password-confirmation">Confirmar contraseña</label>
               <span class="account-password-control">
                 <input

@@ -771,6 +771,46 @@
   margin: -10px 0 2px;
 }
 
+.account-fieldset-title {
+  border-bottom: 1px solid var(--account-line);
+  color: var(--account-ink);
+  font-size: .82rem;
+  margin: 4px 0 -4px;
+  padding-bottom: 7px;
+}
+
+.account-auth-form .admin-field {
+  background: #f7f4ed;
+  border: 1px solid var(--account-line);
+  border-left: 4px solid #cbbba8;
+  border-radius: 6px;
+  gap: 9px;
+  padding: 12px;
+}
+
+.account-auth-form .admin-field:focus-within {
+  background: #fffefa;
+  border-color: #b63a24;
+  box-shadow: 0 0 0 2px rgb(182 58 36 / 12%);
+}
+
+.account-auth-form .admin-field.has-error {
+  background: #fff7f5;
+  border-color: #b63a24;
+}
+
+.account-auth-form .admin-field > label {
+  color: var(--account-ink);
+  font-size: .79rem;
+  font-weight: 800;
+}
+
+.account-auth-form .admin-field input {
+  background: white;
+  border-color: #b8afa4;
+  border-radius: 4px;
+}
+
 .account-auth-form .admin-field input[aria-invalid="true"] {
   border-color: #b63a24;
 }
