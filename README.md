@@ -91,7 +91,7 @@ Ejemplo de autenticación administrativa:
 POST /api/admin/session HTTP/1.1
 Content-Type: application/json
 
-{"email":"admin@brasaviva.local","password":"<contraseña>"}
+{"email":"admin@brasaviva.local","password":OA+nJle4qZWLiEYQ1FK3oWuEWAUjgRReiuASP1VD31k=}
 ```
 
 Éxito (`200`) devuelve `token`, `expiresAt` y `user`; el token es JWT HS256 firmado por el servidor. Las rutas administrativas reciben `Authorization: Bearer <token>`. Un error de validación devuelve, por ejemplo, `400 {"error":"..."}`; credenciales inválidas devuelven `401 {"error":"..."}`. Las respuestas CRUD paginadas tienen forma `{"data":[...],"pagination":{"page":1,"limit":50,"total":0,"totalPages":0}}`. `204` no incluye cuerpo.
