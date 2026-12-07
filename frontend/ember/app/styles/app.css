@@ -284,6 +284,13 @@
   width: 100%;
 }
 
+.admin-field-help {
+  color: var(--admin-muted);
+  font-size: .72rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
 .admin-checkbox {
   align-items: center;
   display: flex;

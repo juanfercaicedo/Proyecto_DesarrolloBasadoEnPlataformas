@@ -18,19 +18,35 @@ export default class ResourceEditor extends Component {
       const value = Object.hasOwn(this.values, field.key)
         ? this.values[field.key]
         : field.default ?? '';
+      const selectedUnit = field.unitField
+        ? this.values[field.unitField]
+        : field.unitLookup
+          ? (this.args.lookups[field.unitLookup.lookupKey] || []).find(
+            (option) => String(option[field.unitLookup.lookupValueKey]) ===
+              String(this.values[field.unitLookup.sourceField]),
+          )?.[field.unitLookup.unitKey]
+          : '';
+      const mappedOptions = options.map((option) => ({
+        value: option[field.valueKey ?? 'value'],
+        label: field.unitLabelKey
+          ? `${option[field.labelKey ?? 'label']} (${option[field.unitLabelKey]})`
+          : option[field.labelKey ?? 'label'],
+        group: option.group,
+        selected: String(option[field.valueKey ?? 'value']) === String(value),
+      }));
+      const groupLabels = [...new Set(mappedOptions.map((option) => option.group).filter(Boolean))];
       return {
         ...field,
+        label: selectedUnit ? `${field.label} (${selectedUnit})` : field.label,
         value,
         required: !field.optional && !(field.optionalOnEdit && this.editingId),
         isCheckbox: field.type === 'checkbox',
         isSelect: field.type === 'select',
-        options: options.map((option) => ({
-          value: option[field.valueKey ?? 'value'],
-          label: field.unitLabelKey
-            ? `${option[field.labelKey ?? 'label']} (${option[field.unitLabelKey]})`
-            : option[field.labelKey ?? 'label'],
-          selected: String(option[field.valueKey ?? 'value']) === String(value),
+        optionGroups: groupLabels.map((label) => ({
+          label,
+          options: mappedOptions.filter((option) => option.group === label),
         })),
+        ungroupedOptions: mappedOptions.filter((option) => !option.group),
       };
     });
   }
@@ -43,7 +59,7 @@ export default class ResourceEditor extends Component {
     return this.args.rows.map((row) => ({
       ...row,
       cells: this.args.config.columns.map((column) => ({
-        value: this.formatValue(row[column.key], column),
+        value: this.formatValue(row[column.key], column, row),
       })),
     }));
   }
@@ -136,13 +152,19 @@ export default class ResourceEditor extends Component {
     this.error = '';
   }
 
-  formatValue(value, column) {
+  formatValue(value, column, row) {
     if (value === null || value === undefined || value === '') return '—';
     if (column.lookupKey) {
       const match = (this.args.lookups[column.lookupKey] || []).find(
         (row) => String(row[column.lookupValueKey]) === String(value),
       );
-      return match?.[column.lookupLabelKey] ?? value;
+      const label = match?.[column.lookupLabelKey] ?? value;
+      const unit = column.unitLookup
+        ? match?.[column.unitLookup.unitKey]
+        : column.unitKey
+          ? row[column.unitKey]
+          : '';
+      return unit ? `${label} (${unit})` : label;
     }
     if (column.format === 'currency') {
       return new Intl.NumberFormat('es-CO', {
@@ -156,7 +178,15 @@ export default class ResourceEditor extends Component {
       const date = new Date(value);
       return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleDateString('es-CO');
     }
-    return String(value);
+    const unit = column.unitLookup
+      ? (this.args.lookups[column.unitLookup.lookupKey] || []).find(
+        (option) => String(option[column.unitLookup.lookupValueKey]) ===
+          String(row[column.unitLookup.sourceField]),
+      )?.[column.unitLookup.unitKey]
+      : column.unitKey
+        ? row[column.unitKey]
+        : '';
+    return unit ? `${value} ${unit}` : String(value);
   }
 
 <template>
@@ -177,11 +207,17 @@ export default class ResourceEditor extends Component {
                 {{#if field.isSelect}}
                   <select required={{not field.optional}} {{on "change" (fn this.update field)}}>
                     <option value="">Selecciona…</option>
-                    {{#each field.options as |choice|}}<option value={{choice.value}} selected={{choice.selected}}>{{choice.label}}</option>{{/each}}
+                    {{#each field.optionGroups as |group|}}
+                      <optgroup label={{group.label}}>
+                        {{#each group.options as |choice|}}<option value={{choice.value}} selected={{choice.selected}}>{{choice.label}}</option>{{/each}}
+                      </optgroup>
+                    {{/each}}
+                    {{#each field.ungroupedOptions as |choice|}}<option value={{choice.value}} selected={{choice.selected}}>{{choice.label}}</option>{{/each}}
                   </select>
                 {{else}}
                   <input type={{field.type}} value={{field.value}} step={{field.step}} min={{field.min}} max={{field.max}} maxlength={{field.maxLength}} inputmode={{field.inputMode}} pattern={{field.pattern}} placeholder={{field.placeholder}} required={{field.required}} {{on "input" (fn this.update field)}}>
                 {{/if}}
+                {{#if field.helpText}}<small class="admin-field-help">{{field.helpText}}</small>{{/if}}
               </label>
             {{/if}}
           {{/each}}
