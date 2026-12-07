@@ -199,7 +199,7 @@ export const supplierOrdersController = {
         });
         return {
           solicitud: updatedRequest,
-          lote,
+          lote: lot,
           cantidad_recibida: supplierRequest.cantidad,
           unidad_medida_recibida: receivedUnit,
           cantidad_inventario: inventoryQuantity,
