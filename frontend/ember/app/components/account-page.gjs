@@ -549,6 +549,9 @@ export default class AccountPage extends Component {
             <p class="admin-kicker">Para tus próximas compras</p>
             <h2>Crear cuenta</h2>
             <p class="account-form-description">Todos los campos son obligatorios. Completa tus datos para guardar direcciones y consultar pedidos.</p>
+            <button class="admin-primary-button account-submit-button" type="submit" disabled={{this.isSaving}} aria-busy={{this.isSaving}}>
+              {{if this.isSaving "Creando cuenta…" "Crear cuenta"}}
+            </button>
             <h3 class="account-fieldset-title">Tus datos</h3>
             <div class={{if this.registerErrors.name "admin-field has-error" "admin-field"}}>
               <label for="register-name">Nombres</label>

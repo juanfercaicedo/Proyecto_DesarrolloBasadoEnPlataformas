@@ -35,8 +35,10 @@ cada cambio.
 - **Acceso y creación de cuenta:** se separaron los formularios, se agregaron
   mensajes de validación por campo y confirmación de contraseña, y se puede
   mostrar u ocultar la contraseña. Los campos se distinguen visualmente y los
-  datos personales se separan de los de seguridad. Las reglas coinciden con
-  las que aplica la API. [Auditoría 18](./auditoria-18-formularios-cuenta.md)
+  datos personales se separan de los de seguridad. La acción para crear la
+  cuenta está visible al inicio y al final del formulario. Las reglas coinciden
+  con las que aplica la API.
+  [Auditoría 18](./auditoria-18-formularios-cuenta.md)
 
 ## Inventario y compras a proveedores
 
